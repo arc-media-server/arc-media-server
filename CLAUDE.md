@@ -22,8 +22,8 @@ setup, code layout, build/test details and TV ordering gotchas; `ROADMAP.md` for
   `owner decision` (TheTVDB access is #478).
 - **Ratings:** IMDb downloads and web scores/sort are paused; identifiers remain
   (`docs/RATING-SOURCES.md`).
-- **Downloads (#62):** originals, offline bundles and resumable transfer are in; no converted
-  downloads, offline progress sync or native acceptance yet (`docs/DOWNLOADS-OFFLINE-API.md`).
+- **Downloads (#62):** original and quality preset downloads, offline bundles and resumable transfer are in.
+  Offline progress sync and native acceptance remain (`docs/DOWNLOADS-OFFLINE-API.md`).
 - **Apps:** arc-android, arc-apple, arc-kodi, arc-roku and arc-tv (LG/Samsung), each in its own
   repository, all on `/api/v1` only; API gaps they need are fixed here.
 - **Issue intake:** `.github/ISSUE_TEMPLATE/` contains the server forms for bugs, feature

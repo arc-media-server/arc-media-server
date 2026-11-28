@@ -870,6 +870,12 @@
           "item_id": {
             "type": "string"
           },
+          "mode": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string"
+          },
           "reason_code": {
             "type": "string"
           },
@@ -891,6 +897,7 @@
           "file_id",
           "id",
           "item_id",
+          "mode",
           "revision",
           "size",
           "state"
@@ -955,6 +962,9 @@
             "type": "string"
           },
           "profile_id": {
+            "type": "string"
+          },
+          "quality": {
             "type": "string"
           },
           "revision": {
@@ -4076,6 +4086,25 @@
         ],
         "type": "object"
       },
+      "Quality": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "max_height": {
+            "type": "integer"
+          },
+          "video_kbps": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "max_height",
+          "video_kbps"
+        ],
+        "type": "object"
+      },
       "QueueEntry": {
         "properties": {
           "available": {
@@ -4828,6 +4857,12 @@
         "properties": {
           "api_version": {
             "type": "integer"
+          },
+          "download_qualities": {
+            "items": {
+              "$ref": "#/components/schemas/Quality"
+            },
+            "type": "array"
           },
           "features": {
             "additionalProperties": {
@@ -12043,7 +12078,7 @@
         "x-arc-access": "profile"
       },
       "post": {
-        "description": "Prepares one original movie/episode descriptor. No bytes, playback, conversion or offline sync are provided by this preparation-only API.\n\nWho may call it: **profile**.",
+        "description": "Prepares one original or converted movie/episode. Conversion runs in the background. Use a quality from /capabilities with mode=converted.\n\nWho may call it: **profile**.",
         "operationId": "createDownload",
         "requestBody": {
           "content": {
@@ -12067,7 +12102,17 @@
                   },
                   "mode": {
                     "enum": [
-                      "original"
+                      "original",
+                      "converted"
+                    ],
+                    "type": "string"
+                  },
+                  "quality": {
+                    "description": "Required in converted mode. Omit for Original. Discover available presets in GET /capabilities.",
+                    "enum": [
+                      "1080p",
+                      "720p",
+                      "480p"
                     ],
                     "type": "string"
                   }
@@ -12292,14 +12337,7 @@
             }
           },
           "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not available right now",
+            "description": "Download preparation or conversion is unavailable",
             "headers": {
               "Retry-After": {
                 "description": "When supplied, wait this many seconds before retrying; SSE stream limits use 5 seconds.",
@@ -12316,7 +12354,7 @@
             }
           }
         },
-        "summary": "Prepares one original movie/episode descriptor",
+        "summary": "Prepares one original or converted movie/episode",
         "tags": [
           "Downloads"
         ],
@@ -12651,7 +12689,7 @@
     },
     "/downloads/{id}/assets/{asset}": {
       "get": {
-        "description": "GET or HEAD /api/downloads/{id}/assets/{asset} transfers a ready original. Full 200, single-range 206, invalid/multiple ranges 416. No playback/history side effects.\n\nWho may call it: **profile**.",
+        "description": "GET or HEAD /api/downloads/{id}/assets/{asset} transfers a ready download asset. Full 200, single-range 206, invalid/multiple ranges 416. No playback/history side effects.\n\nWho may call it: **profile**.",
         "operationId": "downloadAsset",
         "parameters": [
           {
@@ -12680,7 +12718,7 @@
             }
           },
           {
-            "description": "Original sources have no strong validator; any If-Range returns full200. Replace partial bytes, never append that response.",
+            "description": "Download assets do not expose a resume validator. Any If-Range returns full 200. Replace partial bytes, never append that response.",
             "in": "header",
             "name": "If-Range",
             "required": false,
@@ -12693,6 +12731,36 @@
           "200": {
             "content": {
               "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "application/x-subrip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/vtt": {
                 "schema": {
                   "format": "binary",
                   "type": "string"
@@ -12717,7 +12785,7 @@
                 }
               }
             },
-            "description": "Authenticated original bytes; private/no-store, exact Content-Length, no ETag or Last-Modified. HEAD has headers only. Revocation/drift after headers aborts the stream; verify final SHA-256.",
+            "description": "Authenticated download asset bytes; private/no-store, exact Content-Length, no ETag or Last-Modified. HEAD has headers only. Revocation/drift after headers aborts the stream; verify final SHA-256.",
             "headers": {
               "Accept-Ranges": {
                 "description": "bytes for local file responses; not generated HLS playlists",
@@ -12748,6 +12816,36 @@
           "206": {
             "content": {
               "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "application/x-subrip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/vtt": {
                 "schema": {
                   "format": "binary",
                   "type": "string"
@@ -12843,7 +12941,7 @@
             }
           },
           "409": {
-            "description": "Preparation not ready or source changed",
+            "description": "Preparation not ready, source changed or asset unavailable",
             "headers": {
               "X-Request-ID": {
                 "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
@@ -12930,14 +13028,14 @@
             }
           }
         },
-        "summary": "GET or HEAD /api/downloads/{id}/assets/{asset} transfers a ready original",
+        "summary": "GET or HEAD /api/downloads/{id}/assets/{asset} transfers a ready download asset",
         "tags": [
           "Downloads"
         ],
         "x-arc-access": "profile"
       },
       "head": {
-        "description": "GET or HEAD /api/downloads/{id}/assets/{asset} transfers a ready original. Full 200, single-range 206, invalid/multiple ranges 416. No playback/history side effects.\n\nWho may call it: **profile**.",
+        "description": "GET or HEAD /api/downloads/{id}/assets/{asset} transfers a ready download asset. Full 200, single-range 206, invalid/multiple ranges 416. No playback/history side effects.\n\nWho may call it: **profile**.",
         "operationId": "downloadAssetHead",
         "parameters": [
           {
@@ -12966,7 +13064,7 @@
             }
           },
           {
-            "description": "Original sources have no strong validator; any If-Range returns full200. Replace partial bytes, never append that response.",
+            "description": "Download assets do not expose a resume validator. Any If-Range returns full 200. Replace partial bytes, never append that response.",
             "in": "header",
             "name": "If-Range",
             "required": false,
@@ -12977,7 +13075,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authenticated original bytes; private/no-store, exact Content-Length, no ETag or Last-Modified. HEAD has headers only. Revocation/drift after headers aborts the stream; verify final SHA-256.",
+            "description": "Authenticated download asset bytes; private/no-store, exact Content-Length, no ETag or Last-Modified. HEAD has headers only. Revocation/drift after headers aborts the stream; verify final SHA-256.",
             "headers": {
               "Accept-Ranges": {
                 "description": "bytes",
@@ -13060,7 +13158,7 @@
             }
           },
           "409": {
-            "description": "Preparation not ready or source changed",
+            "description": "Preparation not ready, source changed or asset unavailable",
             "headers": {
               "X-Request-ID": {
                 "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
@@ -13148,7 +13246,7 @@
             }
           }
         },
-        "summary": "GET or HEAD /api/downloads/{id}/assets/{asset} transfers a ready original",
+        "summary": "GET or HEAD /api/downloads/{id}/assets/{asset} transfers a ready download asset",
         "tags": [
           "Downloads"
         ],
@@ -13157,7 +13255,7 @@
     },
     "/downloads/{id}/manifest": {
       "get": {
-        "description": "Describes a ready original representation. Asset URLs require the same profile/device authentication; the digest is not a strong HTTP ETag.\n\nWho may call it: **profile**.",
+        "description": "Describes a ready media representation. Asset URLs require the same profile/device authentication; the digest is not a strong HTTP ETag.\n\nWho may call it: **profile**.",
         "operationId": "getDownloadManifest",
         "parameters": [
           {
@@ -13243,7 +13341,7 @@
             }
           },
           "409": {
-            "description": "Preparation not ready or source changed; release/reprepare if failed",
+            "description": "Preparation not ready, source changed or asset unavailable; release/reprepare if failed",
             "headers": {
               "X-Request-ID": {
                 "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
@@ -13320,7 +13418,7 @@
             }
           }
         },
-        "summary": "Describes a ready original representation",
+        "summary": "Describes a ready media representation",
         "tags": [
           "Downloads"
         ],

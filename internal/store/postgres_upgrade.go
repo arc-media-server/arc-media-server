@@ -47,6 +47,10 @@ var postgresSteps = []postgresStep{
 		`CREATE INDEX client_logs_session ON client_logs(session_hash, id DESC)`,
 		`CREATE INDEX client_logs_received ON client_logs(received_at)`,
 	}},
+	{version: "0076_download_quality", statements: []string{
+		`ALTER TABLE downloads ADD COLUMN quality TEXT NOT NULL DEFAULT '' CHECK (quality IN ('', '1080p', '720p', '480p'))`,
+		`ALTER TABLE downloads ADD COLUMN output_size BIGINT NOT NULL DEFAULT 0 CHECK (output_size >= 0)`,
+	}},
 }
 
 type postgresSchema struct {

@@ -38,7 +38,7 @@ test('developer docs: the served guide link opens the bundled canonical walkthro
   await expect(page.getByRole('heading', { name: 'Browse episodes and alternate orders', exact: true })).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Watch Together: enter a room, then run ordinary playback', exact: true })).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Downloads: check support before showing offline controls', exact: true })).toHaveCount(1);
-  await expect(page.getByRole('link', { name: 'original-download guide', exact: true })).toHaveAttribute('href', 'https://github.com/arc-media-server/arc-media-server/blob/main/docs/DOWNLOADS-OFFLINE-API.md');
+  await expect(page.getByRole('link', { name: 'offline-download guide', exact: true })).toHaveAttribute('href', 'https://github.com/arc-media-server/arc-media-server/blob/main/docs/DOWNLOADS-OFFLINE-API.md');
   await page.getByRole('heading', { name: 'Browse episodes and alternate orders', exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('developer-guide-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -188,8 +188,8 @@ test('developer docs: Watch Together examples use device ownership, revisions an
   const guest = await deviceHeaders(page, owner.id); // Same profile, a separate device session.
   const caps = await (await page.request.get('/api/v1/capabilities', { headers: host })).json();
   expect(caps.features.watch_together).toEqual({ supported: true, available: true, allowed: true });
-  // Original downloads are merged (#62): an administrator is allowed them on this server.
-  for (const feature of ['downloads_original', 'downloads_preparation']) {
+  // An administrator has permission to use the implemented download modes.
+  for (const feature of ['downloads_original', 'downloads_preparation', 'downloads_converted']) {
     expect(caps.features[feature]).toMatchObject({ supported: true, allowed: true });
     expect(typeof caps.features[feature].available).toBe('boolean');
   }

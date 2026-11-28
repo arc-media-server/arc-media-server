@@ -19,6 +19,8 @@ type Download struct {
 	ItemID         string `json:"item_id"`
 	FileID         int64  `json:"file_id"`
 	Revision       string `json:"revision"`
+	Mode           string `json:"mode"`
+	Quality        string `json:"quality,omitempty"`
 	State          string `json:"state"`
 	ReasonCode     string `json:"reason_code,omitempty"`
 	Size           int64  `json:"size"`
@@ -27,6 +29,8 @@ type Download struct {
 	UserID         string `json:"-"`
 	SessionHash    string `json:"-"`
 	Key            string `json:"-"`
+	SourceSize     int64  `json:"-"`
+	OutputSize     int64  `json:"-"`
 	SourcePath     string `json:"-"`
 	SourceMTime    int64  `json:"-"`
 	SourceMTimeNS  int64  `json:"-"`
@@ -34,20 +38,32 @@ type Download struct {
 	Snapshot       string `json:"-"`
 }
 
-const downloadCols = `id,item_id,file_id,revision,state,reason_code,source_size,sha256,created_at,user_id,session_hash,idempotency_key,source_path,source_mtime,source_mtime_ns,source_cache_key,snapshot`
+const downloadCols = `id,item_id,file_id,revision,state,reason_code,source_size,sha256,created_at,user_id,session_hash,idempotency_key,source_path,source_mtime,source_mtime_ns,source_cache_key,snapshot,quality,output_size`
 
 func scanDownload(row interface{ Scan(...any) error }) (*Download, error) {
 	var d Download
-	err := row.Scan(&d.ID, &d.ItemID, &d.FileID, &d.Revision, &d.State, &d.ReasonCode, &d.Size, &d.SHA256, &d.CreatedAt, &d.UserID, &d.SessionHash, &d.Key, &d.SourcePath, &d.SourceMTime, &d.SourceMTimeNS, &d.SourceCacheKey, &d.Snapshot)
+	err := row.Scan(&d.ID, &d.ItemID, &d.FileID, &d.Revision, &d.State, &d.ReasonCode, &d.SourceSize, &d.SHA256, &d.CreatedAt, &d.UserID, &d.SessionHash, &d.Key, &d.SourcePath, &d.SourceMTime, &d.SourceMTimeNS, &d.SourceCacheKey, &d.Snapshot, &d.Quality, &d.OutputSize)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrDownloadNotFound
 	}
+	d.setRepresentation()
 	return &d, err
+}
+
+func (d *Download) setRepresentation() {
+	d.Mode, d.Size = "original", d.SourceSize
+	if d.Quality != "" {
+		d.Mode, d.Size = "converted", d.OutputSize
+	}
 }
 
 // CreateDownload atomically enforces the record bound and idempotency scope. The caller has
 // already checked selection/access; the worker independently rechecks them before publication.
 func (s *Store) CreateDownload(ctx context.Context, user, session, item, key string, f MediaFile) (*Download, bool, error) {
+	return s.CreateDownloadQuality(ctx, user, session, item, key, f, "")
+}
+
+func (s *Store) CreateDownloadQuality(ctx context.Context, user, session, item, key string, f MediaFile, quality string) (*Download, bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, err
@@ -55,7 +71,7 @@ func (s *Store) CreateDownload(ctx context.Context, user, session, item, key str
 	defer tx.Rollback()
 	existing, err := scanDownload(tx.QueryRowContext(ctx, `SELECT `+downloadCols+` FROM downloads WHERE user_id=? AND session_hash=? AND idempotency_key=?`, user, session, key))
 	if err == nil {
-		if existing.ItemID != item || existing.FileID != f.ID {
+		if existing.ItemID != item || existing.FileID != f.ID || existing.Quality != quality {
 			return nil, false, ErrDownloadConflict
 		}
 		return existing, false, nil
@@ -76,8 +92,9 @@ func (s *Store) CreateDownload(ctx context.Context, user, session, item, key str
 	if count >= 2000 {
 		return nil, false, ErrDownloadLimit
 	}
-	d := &Download{ID: rand.Text(), ItemID: item, FileID: f.ID, Revision: rand.Text(), State: "preparing", Size: f.Size, CreatedAt: time.Now().Unix(), UserID: user, SessionHash: session, Key: key, SourcePath: f.Path, SourceMTime: f.ModTime, SourceCacheKey: f.CacheKey}
-	_, err = tx.ExecContext(ctx, `INSERT INTO downloads(id,item_id,file_id,revision,state,source_size,created_at,user_id,session_hash,idempotency_key,source_path,source_mtime,source_cache_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, d.ID, item, f.ID, d.Revision, d.State, f.Size, d.CreatedAt, user, session, key, f.Path, f.ModTime, f.CacheKey)
+	d := &Download{ID: rand.Text(), ItemID: item, FileID: f.ID, Revision: rand.Text(), State: "preparing", SourceSize: f.Size, Quality: quality, CreatedAt: time.Now().Unix(), UserID: user, SessionHash: session, Key: key, SourcePath: f.Path, SourceMTime: f.ModTime, SourceCacheKey: f.CacheKey}
+	d.setRepresentation()
+	_, err = tx.ExecContext(ctx, `INSERT INTO downloads(id,item_id,file_id,revision,state,source_size,created_at,user_id,session_hash,idempotency_key,source_path,source_mtime,source_cache_key,quality) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, d.ID, item, f.ID, d.Revision, d.State, f.Size, d.CreatedAt, user, session, key, f.Path, f.ModTime, f.CacheKey, quality)
 	if err != nil {
 		return nil, false, err
 	}
@@ -90,7 +107,7 @@ func (s *Store) Download(ctx context.Context, user, session, id string) (*Downlo
 // DownloadRecords is bounded by the atomic per-owner record limit. Permission filtering and
 // pagination happen on this one bounded snapshot, without leaking hidden counts.
 func (s *Store) DownloadRecords(ctx context.Context, user, session string) ([]Download, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+downloadCols+` FROM downloads WHERE user_id=? AND session_hash=? ORDER BY created_at,id LIMIT 100`, user, session)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+downloadCols+` FROM downloads WHERE user_id=? AND session_hash=? ORDER BY CASE WHEN quality='' THEN 0 ELSE 1 END,created_at,id LIMIT 100`, user, session)
 	if err != nil {
 		return nil, err
 	}
@@ -184,20 +201,21 @@ func (s *Store) DownloadSource(ctx context.Context, d *Download) (*MediaFile, er
 }
 
 func (s *Store) FinishDownload(ctx context.Context, d *Download, digest string, mtimeNS int64, reason string) (bool, error) {
-	return s.FinishDownloadBundle(ctx, d, digest, mtimeNS, reason, "")
+	return s.FinishDownloadBundle(ctx, d, digest, mtimeNS, reason, "", 0)
 }
 
 // FinishDownloadBundle publishes the digest and complete offline snapshot in the same attempt CAS.
-func (s *Store) FinishDownloadBundle(ctx context.Context, d *Download, digest string, mtimeNS int64, reason, snapshot string) (bool, error) {
+func (s *Store) FinishDownloadBundle(ctx context.Context, d *Download, digest string, mtimeNS int64, reason, snapshot string, outputSize int64) (bool, error) {
 	state := "ready"
 	if reason != "" {
 		state = "failed"
 		snapshot = ""
 		digest = ""
 		mtimeNS = 0
+		outputSize = 0
 	}
-	result, err := s.db.ExecContext(ctx, `UPDATE downloads SET state=?,reason_code=?,sha256=?,source_mtime_ns=?,snapshot=? WHERE id=? AND revision=? AND state='preparing' AND source_cache_key=?
- AND (?<>'' OR EXISTS (SELECT 1 FROM media_files m WHERE m.id=downloads.file_id AND m.cache_key=downloads.source_cache_key))`, state, reason, digest, mtimeNS, snapshot, d.ID, d.Revision, d.SourceCacheKey, reason)
+	result, err := s.db.ExecContext(ctx, `UPDATE downloads SET state=?,reason_code=?,sha256=?,source_mtime_ns=?,snapshot=?,output_size=? WHERE id=? AND revision=? AND state='preparing' AND source_cache_key=?
+ AND (?<>'' OR EXISTS (SELECT 1 FROM media_files m WHERE m.id=downloads.file_id AND m.cache_key=downloads.source_cache_key))`, state, reason, digest, mtimeNS, snapshot, outputSize, d.ID, d.Revision, d.SourceCacheKey, reason)
 	if err != nil {
 		return false, err
 	}

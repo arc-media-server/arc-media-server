@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"ams/internal/auth"
+	"ams/internal/downloads"
 	"strings"
 )
 
@@ -41,8 +42,9 @@ type featureCapability struct {
 }
 
 type serverCapabilities struct {
-	APIVersion int                          `json:"api_version"`
-	Features   map[string]featureCapability `json:"features"`
+	APIVersion        int                          `json:"api_version"`
+	Features          map[string]featureCapability `json:"features"`
+	DownloadQualities []downloads.Quality          `json:"download_qualities,omitempty"`
 }
 
 // capabilities: GET /api/capabilities describes implemented API features, runtime availability
@@ -56,6 +58,13 @@ func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) {
 	}
 	features["downloads_original"] = featureCapability{Supported: true, Available: s.downloads != nil && s.downloads.BundlesAvailable(), Allowed: currentUser(r).IsAdmin || currentUser(r).AllowDownloads}
 	features["downloads_preparation"] = featureCapability{Supported: true, Available: s.downloads != nil, Allowed: currentUser(r).IsAdmin || currentUser(r).AllowDownloads}
+	converted := featureCapability{Supported: true, Available: s.downloads != nil && s.downloads.ConversionAvailable(), Allowed: currentUser(r).IsAdmin || currentUser(r).AllowDownloads}
+	features["downloads_converted"] = converted
+	var qualities []downloads.Quality
+	if converted.Available && converted.Allowed {
+		qualities = downloads.Qualities()
+	}
+
 	add("identity", true, false)
 	add("watch_together", s.watchTogether != nil, false)
 	add("change_events", s.events != nil, false)
@@ -82,7 +91,7 @@ func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) {
 	add("unmatch_show", s.scanner != nil, true)
 	add("artwork_upload", s.uploadsDir != "", true)
 	add("library_scan", s.scanner != nil, true)
-	writeJSON(w, 200, serverCapabilities{APIVersion: APIVersion, Features: features})
+	writeJSON(w, 200, serverCapabilities{APIVersion: APIVersion, Features: features, DownloadQualities: qualities})
 }
 
 type discoveredServer struct {

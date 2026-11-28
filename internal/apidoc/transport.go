@@ -1,5 +1,7 @@
 package apidoc
 
+import "ams/internal/downloads"
+
 // supplementOperation describes wire contracts which cannot be recovered from Go JSON types.
 // Keep these next to the generator so regeneration preserves transport details.
 func supplementOperation(r route, op map[string]any, components map[string]any) {
@@ -67,10 +69,10 @@ func supplementOperation(r route, op map[string]any, components map[string]any) 
 		}
 	case "downloadAsset":
 		parameter("Range", "One byte range, open-ended or suffix; malformed, multiple or unsatisfiable ranges return JSON 416 with bytes */size. HEAD ignores Range.")
-		parameter("If-Range", "Original sources have no strong validator; any If-Range returns full200. Replace partial bytes, never append that response.")
-		media("application/octet-stream", "video/mp4", "video/x-matroska", "video/webm")
+		parameter("If-Range", "Download assets do not expose a resume validator. Any If-Range returns full 200. Replace partial bytes, never append that response.")
+		media("application/octet-stream", "video/mp4", "video/x-matroska", "video/webm", "image/png", "image/jpeg", "image/webp", "text/vtt", "application/x-subrip")
 		full := responses["200"].(map[string]any)
-		full["description"] = "Authenticated original bytes; private/no-store, exact Content-Length, no ETag or Last-Modified. HEAD has headers only. Revocation/drift after headers aborts the stream; verify final SHA-256."
+		full["description"] = "Authenticated download asset bytes; private/no-store, exact Content-Length, no ETag or Last-Modified. HEAD has headers only. Revocation/drift after headers aborts the stream; verify final SHA-256."
 		full["headers"] = map[string]any{"Content-Length": header("Representation byte count"), "Accept-Ranges": header("bytes"), "Content-Disposition": header("Safe attachment filename")}
 		if r.method == "HEAD" {
 			delete(full, "content")
@@ -78,14 +80,22 @@ func supplementOperation(r route, op map[string]any, components map[string]any) 
 			responses["206"] = map[string]any{"description": "Single partial byte range", "content": full["content"], "headers": map[string]any{"Content-Range": header("bytes start-end/size")}}
 			responses["416"] = map[string]any{"description": "Invalid/unsupported byte range; JSON error", "headers": map[string]any{"Content-Range": header("bytes */size")}}
 		}
-		responses["409"] = map[string]any{"description": "Preparation not ready or source changed"}
+		responses["409"] = map[string]any{"description": "Preparation not ready, source changed or asset unavailable"}
 		responses["429"] = map[string]any{"description": "Transfer admission full; Retry-After:3"}
 	case "getDownloadManifest":
-		responses["409"] = map[string]any{"description": "Preparation not ready or source changed; release/reprepare if failed"}
+		responses["409"] = map[string]any{"description": "Preparation not ready, source changed or asset unavailable; release/reprepare if failed"}
 	case "createDownload":
 		schema := op["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)
 		props := schema["properties"].(map[string]any)
-		props["mode"].(map[string]any)["enum"] = []string{"original"}
+		props["mode"].(map[string]any)["enum"] = []string{"original", "converted"}
+		qualityIDs := []string{}
+		for _, quality := range downloads.Qualities() {
+			qualityIDs = append(qualityIDs, quality.ID)
+		}
+		quality := props["quality"].(map[string]any)
+		quality["enum"] = qualityIDs
+		quality["description"] = "Required in converted mode. Omit for Original. Discover available presets in GET /capabilities."
+		responses["503"] = map[string]any{"description": "Download preparation or conversion is unavailable"}
 		props["file_id"].(map[string]any)["minimum"] = 1
 		props["item_id"].(map[string]any)["minLength"] = 1
 		props["item_id"].(map[string]any)["maxLength"] = 200
