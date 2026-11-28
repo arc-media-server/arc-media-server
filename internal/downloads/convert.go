@@ -157,7 +157,7 @@ func (m *Manager) convert(ctx context.Context, d *store.Download, file *store.Me
 	out := filepath.Join(stage, convertedFilename)
 	filters := transcode.SoftwareVideoFilters(q.MaxHeight, toneMap, fastToneMap)
 	kbps := strconv.Itoa(q.VideoKbps) + "k"
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-xerror", "-threads", "2",
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-xerror", "-nostats", "-progress", "pipe:1", "-threads", "2",
 		"-i", file.Path, "-map", "0:V:0"}
 	if audio != nil {
 		args = append(args, "-map", "0:"+strconv.Itoa(audio.Index),
@@ -168,7 +168,7 @@ func (m *Manager) convert(ctx context.Context, d *store.Download, file *store.Me
 		"-maxrate", kbps, "-bufsize", strconv.Itoa(q.VideoKbps*2)+"k",
 		"-c:a", "aac", "-ac", "2", "-b:a", "160k", "-map_metadata", "-1",
 		"-movflags", "+faststart", "-fs", strconv.FormatInt(limit, 10), "-f", "mp4", out)
-	if err = exec.CommandContext(cctx, ffmpeg, args...).Run(); err != nil {
+	if err = m.encode(d.Revision, source.DurationMS, exec.CommandContext(cctx, ffmpeg, args...)); err != nil {
 		return conversionError("conversion_encoder_failed")
 	}
 	f, err := os.Open(out)

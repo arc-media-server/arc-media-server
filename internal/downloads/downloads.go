@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 )
 
@@ -23,6 +24,7 @@ type Manager struct {
 	transfers  transferControl
 	bundles    bundleControl
 	conversion conversion
+	progress   sync.Map // revision -> *atomic.Int64 for an active encode
 	// Playback is installed before Run starts. Foreground playback pauses hashing and defers new encodes.
 	Playback func() bool
 }
@@ -219,6 +221,9 @@ func (m *Manager) prepare(ctx context.Context, d *store.Download) error {
 	prepared.SourceMTimeNS = ns
 	var discard func()
 	if err == nil && reason == "" {
+		if d.Mode == "converted" {
+			defer m.progress.Delete(d.Revision)
+		}
 		releaseBundle := m.LeaseBundle(d)
 		defer func() {
 			releaseBundle()

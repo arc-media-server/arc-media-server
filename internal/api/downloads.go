@@ -137,6 +137,7 @@ func (s *Server) createDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.downloads.Wake()
+	d.ProgressPercent = s.downloads.ProgressPercent(d)
 	if created {
 		writeJSON(w, http.StatusCreated, d)
 	} else {
@@ -145,7 +146,7 @@ func (s *Server) createDownload(w http.ResponseWriter, r *http.Request) {
 }
 
 // listDownloads: GET /api/downloads lists this profile/device's visible preparation records.
-// ?limit=50&offset=0, limit 1-100. It does not probe or hash files.
+// ?limit=50&offset=0, limit 1-100. Active converted records include progress_percent. Reads do not probe or hash files.
 func (s *Server) listDownloads(w http.ResponseWriter, r *http.Request) {
 	if !s.downloadAccess(w, r) {
 		return
@@ -178,6 +179,9 @@ func (s *Server) listDownloads(w http.ResponseWriter, r *http.Request) {
 	total := len(visible)
 	start := min(offset, total)
 	end := min(start+limit, total)
+	for i := start; i < end; i++ {
+		visible[i].ProgressPercent = s.downloads.ProgressPercent(&visible[i])
+	}
 	writeJSON(w, 200, struct {
 		Items  []store.Download `json:"items"`
 		Total  int              `json:"total"`
@@ -185,7 +189,7 @@ func (s *Server) listDownloads(w http.ResponseWriter, r *http.Request) {
 	}{visible[start:end], total, offset})
 }
 
-// getDownload: GET /api/downloads/{id} returns the preparation descriptor, not a media URL.
+// getDownload: GET /api/downloads/{id} returns the preparation descriptor, including progress_percent for active or ready conversions.
 func (s *Server) getDownload(w http.ResponseWriter, r *http.Request) {
 	if !s.downloadAccess(w, r) {
 		return
@@ -207,6 +211,7 @@ func (s *Server) getDownload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	d.ProgressPercent = s.downloads.ProgressPercent(d)
 	writeJSON(w, 200, d)
 }
 
