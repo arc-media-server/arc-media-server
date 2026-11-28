@@ -180,16 +180,35 @@ func TestDownloadWorkerPauseCancelRestartAndDelete(t *testing.T) {
 	}
 }
 func TestDownloadRunJoinsRootCancellation(t *testing.T) {
-	_, _, m, _ := fixture(t)
+	_, d, m, _ := fixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
-	m.Playback = func() bool { return true }
+	defer cancel()
+	entered := make(chan struct{}, 1)
+	m.Playback = func() bool {
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+		return true
+	}
 	done := make(chan struct{})
 	go func() { defer close(done); m.Run(ctx) }()
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("worker did not start preparing")
+	}
+	if active := m.ActiveDownloads(); len(active) != 1 || active[0].Download.ID != d.ID || active[0].TransferBytes != 0 {
+		t.Fatalf("expected one active preparation: %+v", active)
+	}
 	cancel()
 	select {
 	case <-done:
 	case <-time.After(3 * time.Second):
 		t.Fatal("worker did not join")
+	}
+	if active := m.ActiveDownloads(); len(active) != 0 {
+		t.Fatalf("cancelled preparation left active records: %+v", active)
 	}
 }
 

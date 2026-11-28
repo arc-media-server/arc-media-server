@@ -2,30 +2,41 @@ package downloads
 
 import (
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"ams/internal/store"
 )
 
 type transferControl struct {
 	mu       sync.Mutex
-	owners   map[string]bool
+	owners   map[string]*activeTransfer
 	outcomes map[string]time.Time
 }
 
+type activeTransfer struct {
+	download *store.Download
+	length   int64
+	sent     atomic.Int64
+}
+
 // BeginTransfer bounds live requests independently of playback slots. The request owns release.
-func (m *Manager) BeginTransfer(user, session string) (func(), bool) {
+// mediaBytes is the response length for media, or zero for artwork and captions.
+func (m *Manager) BeginTransfer(d *store.Download, mediaBytes int64) (report func(int64), release func(), admitted bool) {
 	c := &m.transfers
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.owners == nil {
-		c.owners = map[string]bool{}
+		c.owners = map[string]*activeTransfer{}
 	}
-	key := user + ":" + session
-	if c.owners[key] || len(c.owners) >= 4 {
-		return nil, false
+	key := d.UserID + ":" + d.SessionHash
+	if c.owners[key] != nil || len(c.owners) >= 4 {
+		return nil, nil, false
 	}
-	c.owners[key] = true
+	entry := &activeTransfer{download: d, length: mediaBytes}
+	c.owners[key] = entry
 	var once sync.Once
-	return func() { once.Do(func() { c.mu.Lock(); delete(c.owners, key); c.mu.Unlock() }) }, true
+	return entry.sent.Store, func() { once.Do(func() { c.mu.Lock(); delete(c.owners, key); c.mu.Unlock() }) }, true
 }
 
 // TransferOutcome bounds successful/failed range diagnostics to one per record per minute;

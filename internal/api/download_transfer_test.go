@@ -240,7 +240,7 @@ func TestActiveDownloadRevocationAbortsHTTPStream(t *testing.T) {
 }
 func TestDownloadTransferAdmissionIsIndependentAndBounded(t *testing.T) {
 	x := downloadTransferFixture(t, false)
-	release, ok := x.m.BeginTransfer(x.d.UserID, x.d.SessionHash)
+	_, release, ok := x.m.BeginTransfer(x.d, x.d.Size)
 	if !ok {
 		t.Fatal("admission failed")
 	}
@@ -255,7 +255,7 @@ func TestDownloadTransferAdmissionIsIndependentAndBounded(t *testing.T) {
 	}
 	var releases []func()
 	for i := 0; i < 3; i++ {
-		done, ok := x.m.BeginTransfer("other", strconv.Itoa(i))
+		_, done, ok := x.m.BeginTransfer(&store.Download{UserID: "other", SessionHash: strconv.Itoa(i)}, 0)
 		if !ok {
 			t.Fatal("capacity too low")
 		}
@@ -266,7 +266,7 @@ func TestDownloadTransferAdmissionIsIndependentAndBounded(t *testing.T) {
 			done()
 		}
 	}()
-	if _, ok := x.m.BeginTransfer("overflow", "session"); ok {
+	if _, _, ok := x.m.BeginTransfer(&store.Download{UserID: "overflow", SessionHash: "session"}, 0); ok {
 		t.Fatal("server bound exceeded")
 	}
 }
