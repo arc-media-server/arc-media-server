@@ -39,6 +39,7 @@ type downloadManifest struct {
 	Revision    string                   `json:"revision"`
 	ServerID    string                   `json:"server_id"`
 	Mode        string                   `json:"mode"`
+	Quality     string                   `json:"quality,omitempty"`
 	Item        downloadItemSnapshot     `json:"item"`
 	Assets      []downloadAssetDTO       `json:"assets"`
 }
@@ -72,7 +73,7 @@ func (s *Server) readyDownload(w http.ResponseWriter, r *http.Request) (*store.D
 	return d, true
 }
 func downloadSourceInfo(d *store.Download, info os.FileInfo) bool {
-	return info != nil && info.Mode().IsRegular() && info.Size() == d.Size && info.ModTime().UnixNano() == d.SourceMTimeNS
+	return info != nil && info.Mode().IsRegular() && info.Size() == d.SourceSize && info.ModTime().UnixNano() == d.SourceMTimeNS
 }
 func openDownloadSource(d *store.Download) (*os.File, os.FileInfo, error) {
 	before, err := os.Stat(d.SourcePath)
@@ -97,7 +98,7 @@ func downloadMediaType(path string) string {
 	return "application/octet-stream"
 }
 
-// getDownloadManifest: GET /api/downloads/{id}/manifest describes a ready original representation.
+// getDownloadManifest: GET /api/downloads/{id}/manifest describes a ready media representation.
 // Asset URLs require the same profile/device authentication; the digest is not a strong HTTP ETag.
 func (s *Server) getDownloadManifest(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.downloadReadLease(w, r)
@@ -122,7 +123,20 @@ func (s *Server) getDownloadManifest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, "offline snapshot unavailable; prepare again")
 		return
 	}
-	manifest := downloadManifest{ProfileID: d.UserID, DownloadID: d.ID, Revision: d.Revision, ServerID: bundle.ServerID, Mode: "original", Item: bundle.Item, Assets: []downloadAssetDTO{{ID: d.Revision, Role: "media", URL: downloadAssetURL(d, d.Revision), MediaType: downloadMediaType(d.SourcePath), Size: d.Size, SHA256: d.SHA256}}, Unavailable: bundle.Unavailable}
+	media := bundleMedia(d, bundle)
+	if d.Mode == "converted" {
+		f, err := s.downloads.OpenBundleAsset(d, media)
+		if err != nil {
+			writeError(w, 409, "converted media unavailable; prepare again")
+			return
+		}
+		f.Close()
+	}
+	manifest := downloadManifest{ProfileID: d.UserID, DownloadID: d.ID, Revision: d.Revision, ServerID: bundle.ServerID,
+		Mode: d.Mode, Quality: d.Quality, Item: bundle.Item, Assets: []downloadAssetDTO{{ID: media.ID, Role: media.Role,
+			URL: downloadAssetURL(d, media.ID), MediaType: media.MediaType, Size: media.Size, SHA256: media.SHA256}},
+		Unavailable: bundle.Unavailable}
+
 	for _, asset := range bundle.Assets {
 		f, err := s.downloads.OpenBundleAsset(d, asset)
 		if err != nil {
@@ -133,6 +147,17 @@ func (s *Server) getDownloadManifest(w http.ResponseWriter, r *http.Request) {
 		manifest.Assets = append(manifest.Assets, downloadAssetDTO{ID: asset.ID, Role: asset.Role, URL: downloadAssetURL(d, asset.ID), MediaType: asset.MediaType, Size: asset.Size, SHA256: asset.SHA256, Language: asset.Language, Forced: asset.Forced, HearingImpaired: asset.HearingImpaired})
 	}
 	writeJSON(w, http.StatusOK, manifest)
+}
+
+// bundleMedia ties the derived file to the same published descriptor as the small assets.
+func bundleMedia(d *store.Download, b downloads.Bundle) downloads.BundleAsset {
+	if d.Mode == "original" {
+		return downloads.BundleAsset{ID: d.Revision, Role: "media", MediaType: downloadMediaType(d.SourcePath), Size: d.Size, SHA256: d.SHA256}
+	}
+	if b.Media != nil && b.Media.ID == d.Revision && b.Media.Role == "media" && b.Media.Size == d.Size && b.Media.SHA256 == d.SHA256 {
+		return *b.Media
+	}
+	return downloads.BundleAsset{}
 }
 
 func downloadAssetURL(d *store.Download, id string) string {
@@ -182,7 +207,7 @@ func parseDownloadRange(header string, size int64) (downloadRange, error) {
 	return downloadRange{start, end - start + 1}, nil
 }
 
-// downloadAsset: GET or HEAD /api/downloads/{id}/assets/{asset} transfers a ready original.
+// downloadAsset: GET or HEAD /api/downloads/{id}/assets/{asset} transfers a ready download asset.
 // Full 200, single-range 206, invalid/multiple ranges 416. No playback/history side effects.
 func (s *Server) downloadAsset(w http.ResponseWriter, r *http.Request) {
 	release, ok := s.downloadReadLease(w, r)
@@ -196,31 +221,40 @@ func (s *Server) downloadAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	lease := s.downloads.LeaseBundle(d)
 	defer lease()
-	original := r.PathValue("asset") == d.Revision
+	media := r.PathValue("asset") == d.Revision
+	original := media && d.Mode == "original"
+	sourceFile, sourceInfo, err := openDownloadSource(d)
+	if err != nil {
+		writeError(w, 409, "download source changed; prepare again")
+		return
+	}
 	var asset downloads.BundleAsset
-	var f *os.File
-	var opened os.FileInfo
-	var err error
+	f, opened := sourceFile, sourceInfo
 	mediaType, size := downloadMediaType(d.SourcePath), d.Size
-	if original {
-		f, opened, err = openDownloadSource(d)
-	} else {
+	if !original {
+		sourceFile.Close()
 		var bundle downloads.Bundle
 		if d.Snapshot == "" || json.Unmarshal([]byte(d.Snapshot), &bundle) != nil {
 			writeError(w, 409, "offline snapshot unavailable")
 			return
 		}
-		found := false
-		for _, a := range bundle.Assets {
-			if a.ID == r.PathValue("asset") {
-				asset = a
-				found = true
-				break
+		if media {
+			asset = bundleMedia(d, bundle)
+			if asset.ID == "" {
+				writeError(w, 409, "converted media unavailable; prepare again")
+				return
 			}
-		}
-		if !found {
-			writeError(w, 404, "download unavailable")
-			return
+		} else {
+			for _, a := range bundle.Assets {
+				if a.ID == r.PathValue("asset") {
+					asset = a
+					break
+				}
+			}
+			if asset.ID == "" {
+				writeError(w, 404, "download unavailable")
+				return
+			}
 		}
 		f, err = s.downloads.OpenBundleAsset(d, asset)
 		if err == nil {
@@ -264,7 +298,9 @@ func (s *Server) downloadAsset(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", strconv.FormatInt(selected.length, 10))
 	// A fixed safe name avoids leaking the source filename or trusting title/header characters.
 	extension := safeDownloadExtension(d.SourcePath)
-	if !original {
+	if media && !original {
+		extension = ".mp4"
+	} else if !original {
 		extension = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "text/vtt": ".vtt", "application/x-subrip": ".srt"}[mediaType]
 		if extension == "" {
 			extension = ".bin"
@@ -293,7 +329,7 @@ func (s *Server) downloadAsset(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		source, err := os.Stat(d.SourcePath)
-		if err != nil || !downloadSourceInfo(d, source) {
+		if err != nil || !downloadSourceInfo(d, source) || !os.SameFile(sourceInfo, source) {
 			return false
 		}
 		current, err := f.Stat()
@@ -301,14 +337,15 @@ func (s *Server) downloadAsset(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		if original {
-			return os.SameFile(opened, source)
+			return true
 		}
 		verified, err := s.downloads.OpenBundleAsset(d, asset)
 		if err != nil {
 			return false
 		}
-		verified.Close()
-		return true
+		defer verified.Close()
+		info, err := verified.Stat()
+		return err == nil && os.SameFile(info, opened)
 	}
 
 	abort := func() { interrupted.Store(true); _ = http.NewResponseController(w).SetWriteDeadline(time.Now()) }

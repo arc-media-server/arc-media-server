@@ -306,8 +306,8 @@ testing. Record results against the candidate being shipped.
   ([#308](https://github.com/arc-media-server/arc-media-server/issues/308)).
 - Music (deliberately deferred)
 - Audiobooks, photos, live TV/DVR
-- Offline downloads/sync (#62): the server supports original downloads, offline bundles and
-  resumable transfer. Offline progress sync, converted downloads and native app support remain.
+- Offline downloads/sync (#62): the server supports original and quality preset downloads,
+  offline bundles and resumable transfer. Offline progress sync and native app support remain.
   [Client contract](docs/DOWNLOADS-OFFLINE-API.md)
 - Add non-English web translations and a language picker. The English catalogue groundwork
   landed in #122. See [Translation](docs/TRANSLATION.md).

@@ -1,21 +1,41 @@
-# Original downloads — backend handoff for native clients
+# Offline downloads — backend handoff for native clients
 
-Implements original movie/episode preparation, durable offline bundles and authenticated resumable
-transfer for #62 (merged through #441/#444). Use `/api/v1` and the generated OpenAPI reference;
-older servers don't advertise these capabilities. Offline progress sync and converted media are
-separate future capabilities. No native controls or physical-device acceptance included.
+Arc prepares original and converted movie or episode downloads with offline bundles and
+authenticated resumable transfer for #62. Use `/api/v1` and the generated OpenAPI reference.
+Offline progress synchronization and native acceptance are tracked separately.
 
 ## Discover and select
 
 `GET /capabilities` adds `downloads_original` with supported/available/allowed axes. Available means
 the bundle manager is configured, not that disk space/source media is guaranteed. Preparation
-remains separately advertised. Missing `downloads_progress_sync`/`downloads_converted` means
-unsupported. Admins are allowed; other profiles need the admin-managed `allow_downloads` grant.
+remains separately advertised. For quality presets, check `downloads_converted` and use the
+returned `download_qualities` list. Only offer a preset when the capability is supported,
+available and allowed. A missing capability means unsupported. Admins are allowed; other profiles need the admin-managed `allow_downloads` grant.
 
 Use the existing accessible item/file API to select an explicit original file ID. POST/downloads
 still accepts item_id/file_id/mode=original/idempotency_key, with no path or caller-supplied owner.
-Multipart and shared-episode files remain unsupported422. An original retains all embedded tracks;
-its stored HDR/audio facts do not prove the device can decode/output them. No conversion occurs.
+Multipart and shared-episode files return HTTP 422. An original retains all embedded tracks;
+its stored HDR/audio facts do not prove the device can decode/output them. Original preparation does not convert the file.
+
+For a converted copy, send `mode: "converted"` and the preset's `id` as `quality`, for example:
+
+```json
+{"item_id":"returned-movie-or-episode-id","file_id":42,"mode":"converted","quality":"720p","idempotency_key":"client-operation-1"}
+```
+
+| ID | Maximum picture size | Video bitrate cap |
+|---|---|---|
+| `1080p` | 1920 × 1080 | 8 Mbps |
+| `720p` | 1280 × 720 | 4 Mbps |
+| `480p` | 852 × 480 | 1.5 Mbps |
+
+The preset caps size and video bitrate while keeping aspect ratio and avoiding upscaling.
+The result is an SDR H.264 MP4 with the default audio track (or the first when none is marked
+default), converted to AAC stereo. Supported external captions still transfer as separate assets.
+Embedded subtitles appear as omitted assets in the manifest. Choose Original to retain embedded
+tracks. HDR inputs require a detected tone mapper. Dolby Vision profile 5 requires Original.
+Encoded size depends on content and is reported once the download is ready.
+
 
 Records are bound to profile AND authenticated device session. A new token is a new scope; there
 is no cross-token adoption. Normal session/Bearer authentication is required for every route,
@@ -25,9 +45,13 @@ failed/unavailable operations; this slice has no bulk release or abandoned-recor
 ## Prepare and read a manifest
 
 POST/downloads is durable and idempotent within that scope:201 new,200 replay,409 changed selection
-under the same key. Poll the descriptor with backoff. State is preparing/ready/failed; ready adds
-SHA256. A failed record needs release and a new operation. The server hashes in background and
-pauses hashing during foreground playback. GET/HEAD never starts a hash, probe, scan or provider call.
+under the same key, including changes to the chosen quality. A preset with Original or an unknown
+preset returns 422. Submitting a converted request when the encoder is unavailable returns 503.
+Poll the descriptor with backoff. State is preparing/ready/failed. Ready adds the media digest.
+For a pending or failed conversion, `size` is zero. The server pauses original hashing and defers
+starting new encodes during foreground playback. An already-running encode uses bounded software
+encoding threads. A failed record needs release and a new operation. GET/HEAD never starts a hash,
+probe, scan or provider call.
 
 `GET /downloads/{id}/manifest` returns200 only for current ready preparation with its stored bundle.
 Its fields are:
@@ -36,9 +60,9 @@ Its fields are:
 |---|---|
 | download_id, revision | Opaque attempt identity. Persist with partial/local files. Never mix attempts. |
 | server_id, profile_id | Bind local records to the correct server/profile. A database restore is not proof of fresh media. |
-| mode | `original` only. |
+| mode, quality | `original` or `converted`. Only converted copies include a quality ID. |
 | item | Explicit prepared snapshot: ID/kind/title, optional overview/year/series ID/title/season/episode, duration_ms/container/streams. Unknown facts remain unknown. Episode numbers use the server display order at preparation time. |
-| assets | Original media plus supported available artwork/caption snapshots: id/role/url/media_type/size/sha256 and optional language/forced/hearing_impaired. URLs are server-relative and authenticated. |
+| assets | Selected media representation plus supported available artwork/caption snapshots: id/role/url/media_type/size/sha256 and optional language/forced/hearing_impaired. URLs are server-relative and authenticated. |
 | unavailable | Known omitted optional assets, with role/reason_code and optional language. Do not infer that every possible sidecar format has been discovered or supported. |
 
 The title/technical/numbering snapshot is fixed for that preparation, independent of later metadata
@@ -50,7 +74,7 @@ Supported small assets: uploaded/local/already-cached poster/backdrop/logo and u
 external SRT/WebVTT text captions. Preparation never fetches artwork/providers or extracts captions
 with FFmpeg. Original embedded tracks remain unchanged. ASS/SSA, image/unknown external formats,
 unavailable cached artwork and oversized/non-UTF8 text assets are explicitly unsupported/unavailable.
-Clients choose among the actual returned assets; there is no server-side track conversion/selection.
+Clients choose among the assets actually returned.
 
 Internal bounds:5MiB per artwork,2MiB per caption,24MiB per prepared small-asset bundle,
 256KiB serialized metadata and256MiB logical derived-asset storage budget. One temporary bundle
@@ -58,6 +82,16 @@ can be staged before the global publication check. These are internal safety bou
 ordinary settings screen or a device free-space guarantee. Release unused records to reclaim
 Arc-owned snapshots; no original source is removed. Budget/storage failure leaves preparation
 failed/bundle_unavailable; it does not publish a partial ready manifest.
+
+Converted copies share the same authenticated manifest, revision, transfer and cleanup lifecycle.
+The technical manifest fields describe the encoded file. The server limits staged and ready
+converted media to 32 GiB total and each encode to 8 GiB, with a 512 MiB free-space reserve at
+admission on platforms that report available space. Clients can release each server record after
+verifying and publishing the whole local bundle. A conversion that reaches the storage limit fails
+with `conversion_storage_limit` and publishes no ready media. Other conversion failure codes
+distinguish unavailable encoding, unsupported video, unavailable tone mapping, an unreadable
+source, encoder failure and unavailable or incomplete output.
+
 
 ## Transfer and resume
 
@@ -77,8 +111,8 @@ A digest mismatch discards/reprepares; it can occur when external software edits
 without changing all detectable metadata. Repeated ranges and successful responses are not a
 truthful global completion percentage. Track queued/downloading/paused/verifying/available locally.
 
-One live transfer per profile/session, four server-wide; saturation429/Retry-After:3. Transfer does
-not create now-playing, consume a playback slot, change progress/history or start FFmpeg. Disk/network
+One live transfer per profile/session, four server-wide. Saturation gives 429 and Retry-After: 3.
+The transfer itself does not start an encoder, create playback or change progress/history. Disk/network
 contention can still affect playback; no throughput or production playback-performance claim.
 
 ## Errors, revocation and recovery
@@ -107,7 +141,7 @@ waits for actual owned work. Migrations0069/0070 invalidate earlier unbound/no-s
 retaining their IDs but clearing digests and requiring release/new preparation. Reconcile migration
 numbers with the final merged main before shipping the stack.
 
-## Claude's client work
+## Client integration
 
 1. Gate controls on the implemented capability/grant and ordinary per-item/file availability.
 2. Register an operation; persist server/profile/revision and poll with backoff.

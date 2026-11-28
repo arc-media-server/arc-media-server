@@ -683,6 +683,7 @@ func runWithStore(ctx context.Context, dataDir, legacyConfig string, log *slog.L
 	workers.OnStop("subtitle extraction", subtitleCache.Close)
 	downloadManager := downloads.New(st, log)
 	downloadManager.ConfigureBundles(filepath.Join(dataDir, "downloads"), filepath.Join(dataDir, "uploads"), art, subtitleCache)
+	downloadManager.ConfigureConversion(skips.FFmpeg, prober.Probe, transcoder.Caps)
 	var databaseSettings api.DatabaseSettings
 	if st.IsPostgres() {
 		if choice, err := loadDatabaseChoice(dataDir); err == nil && choice.Engine == "postgres" && !choice.Pending {

@@ -237,18 +237,19 @@ reading before shipping a synchronized player; the short flow above is not a com
 
 ## Downloads: check support before showing offline controls
 
-Original downloads are implemented on current servers (#62): preparation, offline bundles and
-authenticated resumable transfer. Older servers don't advertise them, so always gate on
-capabilities. Offline progress sync and converted downloads aren't implemented yet, and no
-native app has been accepted on a real device.
+Current servers can prepare original and converted downloads with offline bundles and
+authenticated resumable transfer (#62). Gate on capabilities for older servers. Native app
+acceptance and offline progress sync are tracked separately.
 
 Read capabilities after selecting a profile. A missing feature key means unsupported; do not
 probe guessed transfer URLs or offer a download merely because ordinary streaming works.
 `downloads_preparation` alone is not original-byte transfer. Enable original downloads only when `features.downloads_original` has
 supported, available and allowed all true. Ordinary profiles need an explicit administrator
-grant. Server availability is not a device free-space/codec guarantee.
+grant. Offer quality presets when `features.downloads_converted` is supported, available and
+allowed, using the returned `download_qualities`. Server availability is not a device
+free-space or codec guarantee.
 
-The workflow is: choose a returned movie/episode file → create an owned original
+The workflow is: choose a returned movie/episode file and quality → create an owned
 preparation → wait for readiness → obtain its manifest → download its returned authenticated
 asset URLs → verify assembled size and SHA-256 → publish locally. Bind partial bytes to the
 manifest revision. If a resume request returns HTTP200, replace the partial file; never append
@@ -256,10 +257,10 @@ it as if it were HTTP206. Do not reuse ordinary playback routes as download APIs
 must not create playback/history side effects.
 
 Client-local storage, background transfers and offline playback remain app responsibilities.
-Already copied bytes cannot be remotely recalled. Offline progress synchronization and converted
-downloads are separate future work; do not infer either from original-download support.
+Already copied bytes cannot be remotely recalled. Offline watch state stays local until the
+server supports a dedicated synchronization API.
 
-The [original-download guide](https://github.com/arc-media-server/arc-media-server/blob/main/docs/DOWNLOADS-OFFLINE-API.md)
+The [offline-download guide](https://github.com/arc-media-server/arc-media-server/blob/main/docs/DOWNLOADS-OFFLINE-API.md)
 has the full contract. Check the running server's capabilities and OpenAPI before relying on it.
 Repository links need network access; the core guidance on this page is bundled.
 

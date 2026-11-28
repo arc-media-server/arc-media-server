@@ -1,6 +1,7 @@
 package api
 
 import (
+	"ams/internal/downloads"
 	"ams/internal/store"
 	"encoding/json"
 	"errors"
@@ -38,8 +39,8 @@ func (s *Server) downloadError(w http.ResponseWriter, err error) {
 	}
 }
 
-// createDownload: POST /api/downloads prepares one original movie/episode descriptor. No
-// bytes, playback, conversion or offline sync are provided by this preparation-only API.
+// createDownload: POST /api/downloads prepares one original or converted movie/episode.
+// Conversion runs in the background. Use a quality from /capabilities with mode=converted.
 func (s *Server) createDownload(w http.ResponseWriter, r *http.Request) {
 	if !s.downloadAccess(w, r) {
 		return
@@ -48,6 +49,7 @@ func (s *Server) createDownload(w http.ResponseWriter, r *http.Request) {
 		ItemID         string `json:"item_id"`
 		FileID         int64  `json:"file_id"`
 		Mode           string `json:"mode"`
+		Quality        string `json:"quality,omitempty"`
 		IdempotencyKey string `json:"idempotency_key"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
@@ -71,8 +73,23 @@ func (s *Server) createDownload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid download selection or idempotency key")
 		return
 	}
-	if b.Mode != "original" {
-		writeError(w, 422, "only original preparation is supported")
+	switch b.Mode {
+	case "original":
+		if b.Quality != "" {
+			writeError(w, 422, "original downloads do not take a quality")
+			return
+		}
+	case "converted":
+		if _, ok := downloads.LookupQuality(b.Quality); !ok {
+			writeError(w, 422, "select a supported download quality")
+			return
+		}
+		if !s.downloads.ConversionAvailable() {
+			writeError(w, 503, "download conversion is unavailable")
+			return
+		}
+	default:
+		writeError(w, 422, "select original or converted download mode")
 		return
 	}
 	// Reuse the existing item visibility boundary without trusting a separate caller-supplied owner.
@@ -114,7 +131,7 @@ func (s *Server) createDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	requestStage(r, "registering download preparation", it.LibraryID)
-	d, created, err := s.store.CreateDownload(r.Context(), currentUserID(r), currentSession(r), it.ID, b.IdempotencyKey, *selected)
+	d, created, err := s.store.CreateDownloadQuality(r.Context(), currentUserID(r), currentSession(r), it.ID, b.IdempotencyKey, *selected, b.Quality)
 	if err != nil {
 		s.downloadError(w, err)
 		return
@@ -185,7 +202,7 @@ func (s *Server) getDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.State == "ready" {
 		info, err := os.Stat(d.SourcePath)
-		if err != nil || !info.Mode().IsRegular() || info.Size() != d.Size || info.ModTime().UnixNano() != d.SourceMTimeNS {
+		if err != nil || !downloadSourceInfo(d, info) {
 			writeError(w, 409, "source changed; release and prepare again")
 			return
 		}

@@ -53,6 +53,7 @@ type MissingAsset struct {
 type Bundle struct {
 	ServerID    string         `json:"server_id"`
 	Item        BundleItem     `json:"item"`
+	Media       *BundleAsset   `json:"media,omitempty"`
 	Assets      []BundleAsset  `json:"assets"`
 	Unavailable []MissingAsset `json:"unavailable"`
 }
@@ -171,6 +172,12 @@ func (m *Manager) buildBundle(ctx context.Context, d *store.Download) (string, f
 		defer os.RemoveAll(stage)
 		final = m.bundlePath(d)
 	}
+	if d.Mode == "converted" {
+		if err := m.convert(ctx, d, file, stage, &b); err != nil {
+			return "", nil, err
+		}
+	}
+
 	var total int64
 	copyAsset := func(role, path string, cached *os.File, typ, lang string, forced, sdh bool) error {
 		if stage == "" {
@@ -302,26 +309,14 @@ func (m *Manager) buildBundle(ctx context.Context, d *store.Download) (string, f
 	// Bound Arc-owned derived storage, not original media. Include staging in the budget.
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	var used int64
-	err = filepath.WalkDir(c.dir, func(path string, entry os.DirEntry, e error) error {
-		if e != nil {
-			return e
-		}
-		if entry.Type().IsRegular() {
-			info, e := entry.Info()
-			if e != nil {
-				return e
-			}
-			used += info.Size()
-		}
-		if used > 256<<20 {
-			return errors.New("bundle storage budget reached")
-		}
-		return nil
-	})
-	if err != nil {
+	small, converted, err := c.bundleUsage()
+	if err != nil || small > maxSmallAssets {
 		return "", nil, errors.New("bundle storage budget unavailable")
 	}
+	if converted > maxConvertedTotal && b.Media != nil {
+		return "", nil, conversionFailure("conversion_storage_limit")
+	}
+
 	if _, e := os.Stat(final); !os.IsNotExist(e) {
 		return "", nil, errors.New("bundle revision already exists")
 	}
@@ -338,6 +333,33 @@ func (m *Manager) buildBundle(ctx context.Context, d *store.Download) (string, f
 			_ = os.RemoveAll(final)
 		}
 	}, nil
+}
+
+func (c *bundleControl) availableConvertedBytes() (int64, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, used, err := c.bundleUsage()
+	return min(maxConvertedFile, maxConvertedTotal-used), err
+}
+
+// bundleUsage is called with the bundle lock held. Include staging as well as published files.
+func (c *bundleControl) bundleUsage() (small, converted int64, err error) {
+	err = filepath.WalkDir(c.dir, func(_ string, entry os.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if entry.Name() == convertedFilename {
+			converted += info.Size()
+		} else {
+			small += info.Size()
+		}
+		return nil
+	})
+	return
 }
 
 // LeaseBundle protects published immutable files from cleanup until a reader returns.
@@ -365,7 +387,14 @@ func (m *Manager) OpenBundleAsset(d *store.Download, asset BundleAsset) (*os.Fil
 	if m.bundles.dir == "" || !safeComponent(d.ID) || !safeComponent(d.Revision) || !safeComponent(asset.ID) {
 		return nil, errors.New("bundle unavailable")
 	}
-	f, err := os.Open(filepath.Join(m.bundlePath(d), asset.ID))
+	name := asset.ID
+	if asset.Role == "media" {
+		if d.Mode != "converted" || asset.ID != d.Revision {
+			return nil, errors.New("bundle media unavailable")
+		}
+		name = convertedFilename
+	}
+	f, err := os.Open(filepath.Join(m.bundlePath(d), name))
 	if err != nil {
 		return nil, errors.New("bundle unavailable")
 	}

@@ -1,4 +1,4 @@
-// Package downloads prepares original-file descriptors. It never serves bytes, modifies media,
+// Package downloads prepares offline media and manifests. It never serves bytes, modifies media,
 // starts playback, or claims that a device has retained a playable offline copy.
 package downloads
 
@@ -17,12 +17,13 @@ import (
 var ErrCatalogBusy = errors.New("catalog maintenance in progress")
 
 type Manager struct {
-	store     *store.Store
-	log       *slog.Logger
-	wake      chan struct{}
-	transfers transferControl
-	bundles   bundleControl
-	// Playback is installed before Run starts. Foreground playback pauses hashing.
+	store      *store.Store
+	log        *slog.Logger
+	wake       chan struct{}
+	transfers  transferControl
+	bundles    bundleControl
+	conversion conversion
+	// Playback is installed before Run starts. Foreground playback pauses hashing and defers new encodes.
 	Playback func() bool
 }
 
@@ -36,7 +37,7 @@ func (m *Manager) Wake() {
 	}
 }
 
-// Run has one hashing worker owned by the process root. No per-request goroutine is created.
+// Run has one preparation worker owned by the process root. No per-request goroutine is created.
 func (m *Manager) Run(ctx context.Context) {
 	timer := time.NewTicker(time.Second)
 	defer timer.Stop()
@@ -94,7 +95,7 @@ func (m *Manager) Run(ctx context.Context) {
 }
 
 // Prepare is synchronous so callers can join shutdown before closing the store. Interrupted
-// hashes remain preparing and restart from the beginning; partial digests are never published.
+// jobs remain preparing and restart from the beginning; partial digests are never published.
 func (m *Manager) Prepare(ctx context.Context, d *store.Download) error {
 	release, ok := m.store.BeginCatalogWork()
 	if !ok {
@@ -106,10 +107,11 @@ func (m *Manager) Prepare(ctx context.Context, d *store.Download) error {
 
 func (m *Manager) prepare(ctx context.Context, d *store.Download) error {
 	started := time.Now()
-	m.log.Info("download preparation started", "download_id", d.ID)
+	m.log.Info("download preparation started", "download_id", d.ID, "mode", d.Mode, "quality", d.Quality)
 	reason := ""
 	digest := ""
 	var ns int64
+	var sourceInfo os.FileInfo
 	err := func() error {
 		f, err := m.store.DownloadSource(ctx, d)
 		if err != nil {
@@ -120,7 +122,7 @@ func (m *Manager) prepare(ctx context.Context, d *store.Download) error {
 			return err
 		}
 		before, err := os.Stat(f.Path)
-		if err != nil || !before.Mode().IsRegular() || before.Size() != d.Size || before.ModTime().Unix() != d.SourceMTime {
+		if err != nil || !before.Mode().IsRegular() || before.Size() != d.SourceSize || before.ModTime().Unix() != d.SourceMTime {
 			reason = "source_unavailable"
 			return nil
 		}
@@ -133,6 +135,24 @@ func (m *Manager) prepare(ctx context.Context, d *store.Download) error {
 		opened, err := fh.Stat()
 		if err != nil || !same(before, opened) {
 			reason = "source_changed"
+			return nil
+		}
+		sourceInfo, ns = opened, opened.ModTime().UnixNano()
+		if d.Mode == "converted" {
+			for m.Playback != nil && m.Playback() {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(250 * time.Millisecond):
+				}
+				if _, err := m.store.DownloadSource(ctx, d); err != nil {
+					if errors.Is(err, store.ErrDownloadNotFound) {
+						reason = "source_or_access_changed"
+						return nil
+					}
+					return err
+				}
+			}
 			return nil
 		}
 		h := sha256.New()
@@ -175,7 +195,7 @@ func (m *Manager) prepare(ctx context.Context, d *store.Download) error {
 			}
 		}
 		after, err := fh.Stat()
-		if err != nil || !same(opened, after) || size != d.Size {
+		if err != nil || !same(opened, after) || size != d.SourceSize {
 			reason = "source_changed"
 			return nil
 		}
@@ -192,28 +212,40 @@ func (m *Manager) prepare(ctx context.Context, d *store.Download) error {
 			return err
 		}
 		digest = hex.EncodeToString(h.Sum(nil))
-		ns = opened.ModTime().UnixNano()
 		return nil
 	}()
 	snapshot := ""
+	prepared := *d
+	prepared.SourceMTimeNS = ns
 	var discard func()
 	if err == nil && reason == "" {
 		releaseBundle := m.LeaseBundle(d)
-		defer releaseBundle()
-		snapshot, discard, err = m.buildBundle(ctx, d)
+		defer func() {
+			releaseBundle()
+			if discard != nil {
+				discard()
+			}
+		}()
+		snapshot, discard, err = m.buildBundle(ctx, &prepared)
+		if d.Mode == "converted" {
+			digest = prepared.SHA256
+		}
 		if err != nil && ctx.Err() == nil {
 			reason = "bundle_unavailable"
+			var conversionErr conversionFailure
+			if errors.As(err, &conversionErr) {
+				reason = string(conversionErr)
+			}
 			err = nil
 		}
-		if discard != nil {
-			defer func() {
-				if discard != nil {
-					discard()
-				}
-			}()
-		}
 		if err == nil && reason == "" {
-			if _, checkErr := m.store.DownloadSource(ctx, d); checkErr != nil {
+			info, statErr := os.Stat(d.SourcePath)
+			if statErr != nil || !same(sourceInfo, info) {
+				reason = "source_changed"
+			} else if _, checkErr := m.store.DownloadSource(ctx, d); checkErr != nil {
+				if !errors.Is(checkErr, store.ErrDownloadNotFound) {
+					return checkErr
+				}
 				reason = "source_or_access_changed"
 			}
 		}
@@ -225,7 +257,7 @@ func (m *Manager) prepare(ctx context.Context, d *store.Download) error {
 		}
 		return err
 	}
-	published, err := m.store.FinishDownloadBundle(ctx, d, digest, ns, reason, snapshot)
+	published, err := m.store.FinishDownloadBundle(ctx, d, digest, ns, reason, snapshot, prepared.OutputSize)
 	if err != nil {
 		return err
 	}
@@ -239,7 +271,7 @@ func (m *Manager) prepare(ctx context.Context, d *store.Download) error {
 	if reason != "" {
 		m.log.Warn("download preparation unavailable", "download_id", d.ID, "reason_code", reason, "took", time.Since(started))
 	} else {
-		m.log.Info("download preparation finished", "download_id", d.ID, "bytes", d.Size, "took", time.Since(started))
+		m.log.Info("download preparation finished", "download_id", d.ID, "bytes", max(d.Size, prepared.OutputSize), "took", time.Since(started))
 	}
 	return nil
 }
