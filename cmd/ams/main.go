@@ -681,9 +681,20 @@ func runWithStore(ctx context.Context, dataDir, legacyConfig string, log *slog.L
 		return ffmpegBin
 	}, log)
 	workers.OnStop("subtitle extraction", subtitleCache.Close)
+	readSettings := func() settings.Settings {
+		mu.Lock()
+		defer mu.Unlock()
+		return current
+	}
 	downloadManager := downloads.New(st, log)
 	downloadManager.ConfigureBundles(filepath.Join(dataDir, "downloads"), filepath.Join(dataDir, "uploads"), art, subtitleCache)
 	downloadManager.ConfigureConversion(skips.FFmpeg, prober.Probe, transcoder.Caps)
+	downloadManager.ConfigureHardware(func(ctx context.Context) (context.Context, transcode.HardwareDevice, func(), error) {
+		if !readSettings().HWAccel {
+			return ctx, transcode.HardwareDevice{}, nil, nil
+		}
+		return transcoder.AcquireDownloadHardware(ctx)
+	})
 	var databaseSettings api.DatabaseSettings
 	if st.IsPostgres() {
 		if choice, err := loadDatabaseChoice(dataDir); err == nil && choice.Engine == "postgres" && !choice.Pending {
@@ -730,11 +741,7 @@ func runWithStore(ctx context.Context, dataDir, legacyConfig string, log *slog.L
 			}
 			return nil
 		},
-		Settings: func() settings.Settings {
-			mu.Lock()
-			defer mu.Unlock()
-			return current
-		},
+		Settings:      readSettings,
 		ApplySettings: applySettings,
 		UploadsDir:    filepath.Join(dataDir, "uploads"),
 		Logs:          logs,
