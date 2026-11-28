@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Loader2, MonitorPlay, Pause, Play, Square } from 'lucide-react';
-import { api, type LogLine, type Playback } from '@/lib/api';
+import { api, type DownloadActivity, type LogLine, type Playback } from '@/lib/api';
 import * as fmt from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Artwork } from '@/components/Artwork';
@@ -41,6 +41,7 @@ export function DashboardPage() {
             {playing.data?.map((p) => <PlaybackCard key={p.id} playback={p} onStop={() => setStopping(p)} />)}
           </div>
         </section>
+        <ActiveDownloads />
         <ResourceGraphs />
         <section>
           <h2 className="mb-3 text-lg font-semibold">{t("reports:dashboard.activity")}</h2>
@@ -55,8 +56,7 @@ export function DashboardPage() {
   );
 }
 
-function playbackTitle(p: Playback) {
-  const it = p.item;
+function dashboardTitle(it: DownloadActivity['item']) {
   if (it.kind === 'episode' && it.series_title) {
     const code = it.season_number != null && it.episode_number != null ? `S${it.season_number} · E${it.episode_number} · ` : '';
     return { title: it.series_title, subtitle: `${code}${it.title}` };
@@ -64,9 +64,77 @@ function playbackTitle(p: Playback) {
   return { title: it.title, subtitle: it.year ? String(it.year) : undefined };
 }
 
+function ActiveDownloads() {
+  const { t } = useTranslation('reports');
+  const activity = useQuery({ queryKey: ['download-activity'], queryFn: api.downloadActivity, refetchInterval: 3000 });
+  const rows = activity.data ?? [];
+
+  return (
+    <section aria-labelledby="active-downloads">
+      <h2 id="active-downloads" className="mb-3 text-lg font-semibold">
+        {t('reports:dashboard.activeDownloads')}
+        {rows.length > 0 && <span className="ml-2 text-muted">{rows.length}</span>}
+      </h2>
+      {activity.isPending && <div className="h-20 animate-pulse rounded-2xl bg-surface" />}
+      {activity.isError && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+          <p className="text-muted">{t('reports:dashboard.downloadActivityError')}</p>
+          <Button variant="secondary" size="sm" onClick={() => void activity.refetch()}>{t('reports:dashboard.retryDownloads')}</Button>
+        </div>
+      )}
+      {activity.isSuccess && rows.length === 0 && <p className="text-sm text-muted">{t('reports:dashboard.noActiveDownloads')}</p>}
+      <div className="grid gap-3 2xl:grid-cols-2">
+        {rows.map((row) => <DownloadCard key={row.id} download={row} />)}
+      </div>
+    </section>
+  );
+}
+
+function DownloadCard({ download }: { download: DownloadActivity }) {
+  const { t } = useTranslation('reports');
+  const { title, subtitle } = dashboardTitle(download.item);
+  const item = download.item;
+  const href = item.kind === 'episode' ? `/series/${item.parent_id}` : `/movie/${item.id}`;
+  const transferBytes = download.transfer_bytes ?? 0;
+  const sentBytes = download.sent_bytes ?? 0;
+  const percent = transferBytes > 0 ? Math.min(100, 100 * sentBytes / transferBytes) : download.progress_percent;
+  const state = download.state === 'transferring' ? t('reports:dashboard.downloadTransferring')
+    : download.state === 'converting' ? t('reports:dashboard.downloadConverting')
+    : t('reports:dashboard.downloadPreparing');
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-2xl bg-surface p-4 ring-1 ring-border">
+      <div>
+        <Link to={href} className="block truncate font-semibold hover:underline">{title}</Link>
+        {subtitle && <p className="truncate text-sm text-muted">{subtitle}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
+        <span className="flex items-center gap-1.5 text-foreground">
+          <Avatar name={download.profile.name} color={download.profile.color} className="size-5 text-[10px]" />
+          {download.profile.name}
+        </span>
+        {download.device && <span>{download.device}</span>}
+        <span>{download.quality ?? t('reports:dashboard.downloadOriginal')}</span>
+      </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
+        <span>{state}</span>
+        {transferBytes > 0 ? <span className="tabular-nums">{t('reports:dashboard.downloadBytesSent', {
+          sent: fmt.fileSize(sentBytes), total: fmt.fileSize(transferBytes)
+        })}</span> : percent != null && <span className="tabular-nums">{fmt.number(percent / 100, { style: 'percent' })}</span>}
+      </div>
+      {percent != null && (
+        <div role="progressbar" aria-label={state} aria-valuenow={Math.round(percent)}
+          className="h-1 overflow-hidden rounded-full bg-surface-2">
+          <div className="h-full rounded-full bg-accent transition-[width] duration-1000" style={{ width: `${percent}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PlaybackCard({ playback: p, onStop }: { playback: Playback; onStop: () => void }) {
   const { t } = useTranslation('reports');
-  const { title, subtitle } = playbackTitle(p);
+  const { title, subtitle } = dashboardTitle(p.item);
   const href = p.item.kind === 'episode' ? `/series/${p.item.parent_id}` : `/movie/${p.item.id}`;
   const image = p.item.images?.backdrop ?? p.item.images?.series_backdrop ?? p.item.images?.primary;
   const pct = p.duration_ms > 0 ? Math.min(100, (p.position_ms / p.duration_ms) * 100) : 0;
@@ -180,7 +248,7 @@ function StopDialog({ playback, onClose }: { playback: Playback | null; onClose:
           stop.reset();
         }
       }}
-      title={playback ? t('reports:dashboard.stopTitle', { title: playbackTitle(playback).title }) : ''}
+      title={playback ? t('reports:dashboard.stopTitle', { title: dashboardTitle(playback.item).title }) : ''}
       confirmLabel={t("reports:dashboard.stop")}
       destructive
       busy={stop.isPending}

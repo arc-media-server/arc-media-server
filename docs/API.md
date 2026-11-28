@@ -52,7 +52,7 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 
 ## Endpoints
 
-229 endpoints, grouped by the first part of their path. **Who** is who may call it: `anyone`, any signed-in `profile`, or the `admin` profile.
+230 endpoints, grouped by the first part of their path. **Who** is who may call it: `anyone`, any signed-in `profile`, or the `admin` profile.
 
 ### activity
 
@@ -151,6 +151,12 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | GET | `/api/discover` | anyone | Lets an app on the home network find Arc without signing in: TV apps can't listen for broadcasts, so they try their network's addresses on Arc's port and list the servers that answer. Only answers requests from the home network (404 otherwise), and gives only the server's identity, name and version. |
+
+### download-activity
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| GET | `/api/download-activity` | admin | Lists live download preparation and media transfers. Transfer bytes describe the current HTTP response, including when it is a single range. |
 
 ### downloads
 

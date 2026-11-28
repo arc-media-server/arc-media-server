@@ -435,6 +435,28 @@ GET /discover 200 .id string
 GET /discover 200 .name string
 GET /discover 200 .product string
 GET /discover 200 .version string
+GET /download-activity
+GET /download-activity 200
+GET /download-activity 200 [] object
+GET /download-activity 200 [].device string
+GET /download-activity 200 [].id string
+GET /download-activity 200 [].item object
+GET /download-activity 200 [].item.episode_number integer
+GET /download-activity 200 [].item.id string
+GET /download-activity 200 [].item.kind string
+GET /download-activity 200 [].item.parent_id string
+GET /download-activity 200 [].item.season_number integer
+GET /download-activity 200 [].item.series_title string
+GET /download-activity 200 [].item.title string
+GET /download-activity 200 [].item.year integer
+GET /download-activity 200 [].profile object
+GET /download-activity 200 [].profile.color string
+GET /download-activity 200 [].profile.name string
+GET /download-activity 200 [].progress_percent integer
+GET /download-activity 200 [].quality string
+GET /download-activity 200 [].sent_bytes integer
+GET /download-activity 200 [].state string
+GET /download-activity 200 [].transfer_bytes integer
 GET /downloads
 GET /downloads 200
 GET /downloads 200 .items array

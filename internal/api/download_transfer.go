@@ -280,13 +280,19 @@ func (s *Server) downloadAsset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 416, "invalid download range")
 		return
 	}
+	var reportSent func(int64)
 	if r.Method != "HEAD" {
-		done, admitted := s.downloads.BeginTransfer(d.UserID, d.SessionHash)
+		var mediaBytes int64
+		if media {
+			mediaBytes = selected.length
+		}
+		report, done, admitted := s.downloads.BeginTransfer(d, mediaBytes)
 		if !admitted {
 			w.Header().Set("Retry-After", "3")
 			writeError(w, 429, "download transfer limit reached")
 			return
 		}
+		reportSent = report
 		defer done()
 	}
 	if _, err = f.Seek(selected.start, io.SeekStart); err != nil {
@@ -394,6 +400,7 @@ func (s *Server) downloadAsset(w http.ResponseWriter, r *http.Request) {
 		}
 		wrote, writeErr := w.Write(buffer[:n])
 		sent += int64(wrote)
+		reportSent(sent)
 		remaining -= int64(wrote)
 		if writeErr != nil || wrote != n {
 			reason = "cancelled"

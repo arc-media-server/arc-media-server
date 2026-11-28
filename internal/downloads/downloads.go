@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -24,6 +25,7 @@ type Manager struct {
 	transfers  transferControl
 	bundles    bundleControl
 	conversion conversion
+	preparing  atomic.Pointer[store.Download]
 	progress   sync.Map // revision -> *atomic.Int64 for an active encode
 	// Playback is installed before Run starts. Foreground playback pauses hashing and defers new encodes.
 	Playback func() bool
@@ -83,7 +85,9 @@ func (m *Manager) Run(ctx context.Context) {
 			}
 			continue
 		}
+		m.preparing.Store(d)
 		err = m.prepare(ctx, d)
+		m.preparing.Store(nil)
 		release()
 		if err != nil && ctx.Err() == nil {
 			m.log.Warn("download preparation bookkeeping failed", "download_id", d.ID)

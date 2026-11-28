@@ -505,6 +505,18 @@ export interface Playback {
   started_at: number;
 }
 
+export interface DownloadActivity {
+  id: string;
+  item: Pick<Item, 'id' | 'kind' | 'title' | 'year' | 'parent_id' | 'series_title' | 'season_number' | 'episode_number'>;
+  profile: Pick<Profile, 'name' | 'color'>;
+  device?: string;
+  quality?: string;
+  state: 'preparing' | 'converting' | 'transferring';
+  progress_percent?: number;
+  transfer_bytes?: number;
+  sent_bytes?: number;
+}
+
 /** How a playback is sent: why, the file's video and audio and what the player gets, and the encoder. */
 export interface StreamDetail {
   reasons?: string[];
@@ -1250,6 +1262,7 @@ export const api = {
       { keepalive: true },
     ),
   playing: () => request<Playback[]>('GET', '/api/playing'),
+  downloadActivity: () => request<DownloadActivity[]>('GET', '/api/download-activity'),
   webhooks: () => request<{ webhooks: Webhook[]; events: string[] }>('GET', '/api/webhooks'),
   saveWebhook: (h: { id?: string; name: string; url: string; events: string[] }) =>
     h.id ? request<Webhook>('PUT', `/api/webhooks/${h.id}`, h) : request<Webhook>('POST', '/api/webhooks', h),

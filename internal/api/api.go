@@ -366,6 +366,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("PUT /api/home/default", admin(s.setDefaultHome))
 	mux.HandleFunc("DELETE /api/profiles/{id}", admin(s.deleteProfile))
 	mux.HandleFunc("GET /api/playing", admin(s.listPlaying))
+	mux.HandleFunc("GET /api/download-activity", admin(s.listDownloadActivity))
 	mux.HandleFunc("GET /api/dashboard/resources", admin(s.resources))
 	mux.HandleFunc("POST /api/playing/{id}/stop", admin(s.stopPlaying))
 	mux.HandleFunc("GET /api/logs", admin(s.serverLog))
