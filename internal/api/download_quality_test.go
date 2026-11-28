@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"ams/internal/probe"
@@ -30,7 +32,29 @@ func TestConvertedDownloadPresets(t *testing.T) {
 	x := downloadTransferFixture(t, false)
 	root := t.TempDir()
 	x.m.ConfigureBundles(root, "", nil, nil)
-	x.m.ConfigureConversion(func() string { return ffmpeg }, probe.New(ffprobe).Probe, nil)
+	inspect := probe.New(ffprobe).Probe
+	verifying, resume := make(chan struct{}), make(chan struct{})
+	x.m.ConfigureConversion(func() string { return ffmpeg }, func(ctx context.Context, path string) (*probe.Result, error) {
+		if filepath.Base(path) == "media.mp4" {
+			select {
+			case verifying <- struct{}{}:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			select {
+			case <-resume:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		return inspect(ctx, path)
+	}, nil)
+	prepareCtx, stop := context.WithCancel(t.Context())
+	var workers sync.WaitGroup
+	defer func() {
+		stop()
+		workers.Wait()
+	}()
 	source, err := x.s.store.DownloadSource(t.Context(), x.d)
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +116,7 @@ func TestConvertedDownloadPresets(t *testing.T) {
 		if err := json.Unmarshal(request("POST", "/downloads", body(q.ID, q.ID), 201), &d); err != nil {
 			t.Fatal(err)
 		}
-		if d.Mode != "converted" || d.Quality != q.ID || d.Size != 0 || d.State != "preparing" {
+		if d.Mode != "converted" || d.Quality != q.ID || d.Size != 0 || d.State != "preparing" || d.ProgressPercent != nil {
 			t.Fatalf("unexpected preparing descriptor: %+v", d)
 		}
 		if got := request("POST", "/downloads", body(q.ID, q.ID), 200); !bytes.Contains(got, []byte(d.ID)) {
@@ -107,14 +131,53 @@ func TestConvertedDownloadPresets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = x.m.Prepare(t.Context(), dl); err != nil {
-			t.Fatal(err)
+		done := make(chan error, 1)
+		workers.Go(func() { done <- x.m.Prepare(prepareCtx, dl) })
+		select {
+		case <-verifying:
+		case err := <-done:
+			t.Fatalf("conversion exited before verifying: %v", err)
+		case <-t.Context().Done():
+			t.Fatal("conversion did not reach verification")
 		}
 		path := "/downloads/" + d.ID
+		var active store.Download
+		if err := json.Unmarshal(request("GET", path, "", 200), &active); err != nil {
+			t.Fatal(err)
+		}
+		if active.State != "preparing" || active.ProgressPercent == nil || *active.ProgressPercent != 99 {
+			t.Fatalf("expected 99%% during verification: %+v", active)
+		}
+		if q.ID == "1080p" {
+			var list struct {
+				Items []store.Download
+			}
+			if err := json.Unmarshal(request("GET", "/downloads", "", 200), &list); err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, record := range list.Items {
+				if record.ID == x.d.ID && record.ProgressPercent != nil {
+					t.Fatal("original download reported conversion progress")
+				}
+				if record.ID == d.ID && record.ProgressPercent != nil && *record.ProgressPercent == 99 {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatal("active conversion missing from the list or missing its percentage")
+			}
+		}
+		request("GET", path+"/manifest", "", 409)
+		resume <- struct{}{}
+		if err = <-done; err != nil {
+			t.Fatal(err)
+		}
+		d = store.Download{}
 		if err = json.Unmarshal(request("GET", path, "", 200), &d); err != nil {
 			t.Fatal(err)
 		}
-		if d.State != "ready" || d.Size <= 0 {
+		if d.State != "ready" || d.Size <= 0 || d.ProgressPercent == nil || *d.ProgressPercent != 100 {
 			t.Fatalf("conversion did not publish: %+v", d)
 		}
 		var manifest downloadManifest

@@ -444,6 +444,7 @@ GET /downloads 200 .items[].file_id integer
 GET /downloads 200 .items[].id string
 GET /downloads 200 .items[].item_id string
 GET /downloads 200 .items[].mode string
+GET /downloads 200 .items[].progress_percent integer
 GET /downloads 200 .items[].quality string
 GET /downloads 200 .items[].reason_code string
 GET /downloads 200 .items[].revision string
@@ -459,6 +460,7 @@ GET /downloads/{id} 200 .file_id integer
 GET /downloads/{id} 200 .id string
 GET /downloads/{id} 200 .item_id string
 GET /downloads/{id} 200 .mode string
+GET /downloads/{id} 200 .progress_percent integer
 GET /downloads/{id} 200 .quality string
 GET /downloads/{id} 200 .reason_code string
 GET /downloads/{id} 200 .revision string
@@ -6851,6 +6853,7 @@ POST /downloads 200 .file_id integer
 POST /downloads 200 .id string
 POST /downloads 200 .item_id string
 POST /downloads 200 .mode string
+POST /downloads 200 .progress_percent integer
 POST /downloads 200 .quality string
 POST /downloads 200 .reason_code string
 POST /downloads 200 .revision string
@@ -6863,6 +6866,7 @@ POST /downloads 201 .file_id integer
 POST /downloads 201 .id string
 POST /downloads 201 .item_id string
 POST /downloads 201 .mode string
+POST /downloads 201 .progress_percent integer
 POST /downloads 201 .quality string
 POST /downloads 201 .reason_code string
 POST /downloads 201 .revision string

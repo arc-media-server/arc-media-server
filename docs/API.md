@@ -157,8 +157,8 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | POST | `/api/downloads` | profile | Prepares one original or converted movie/episode. Conversion runs in the background. Use a quality from /capabilities with mode=converted. |
-| GET | `/api/downloads` | profile | Lists this profile/device's visible preparation records. ?limit=50&offset=0, limit 1-100. It does not probe or hash files. |
-| GET | `/api/downloads/{id}` | profile | Returns the preparation descriptor, not a media URL. |
+| GET | `/api/downloads` | profile | Lists this profile/device's visible preparation records. ?limit=50&offset=0, limit 1-100. Active converted records include progress_percent. Reads do not probe or hash files. |
+| GET | `/api/downloads/{id}` | profile | Returns the preparation descriptor, including progress_percent for active or ready conversions. |
 | GET | `/api/downloads/{id}/manifest` | profile | Describes a ready media representation. Asset URLs require the same profile/device authentication; the digest is not a strong HTTP ETag. |
 | GET | `/api/downloads/{id}/assets/{asset}` | profile | GET or HEAD /api/downloads/{id}/assets/{asset} transfers a ready download asset. Full 200, single-range 206, invalid/multiple ranges 416. No playback/history side effects. |
 | HEAD | `/api/downloads/{id}/assets/{asset}` | profile | GET or HEAD /api/downloads/{id}/assets/{asset} transfers a ready download asset. Full 200, single-range 206, invalid/multiple ranges 416. No playback/history side effects. |

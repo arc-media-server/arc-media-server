@@ -873,6 +873,9 @@
           "mode": {
             "type": "string"
           },
+          "progress_percent": {
+            "type": "integer"
+          },
           "quality": {
             "type": "string"
           },
@@ -11910,7 +11913,7 @@
     },
     "/downloads": {
       "get": {
-        "description": "Lists this profile/device's visible preparation records. ?limit=50&offset=0, limit 1-100. It does not probe or hash files.\n\nWho may call it: **profile**.",
+        "description": "Lists this profile/device's visible preparation records. ?limit=50&offset=0, limit 1-100. Active converted records include progress_percent. Reads do not probe or hash files.\n\nWho may call it: **profile**.",
         "operationId": "listDownloads",
         "parameters": [
           {
@@ -12510,7 +12513,7 @@
         "x-arc-access": "profile"
       },
       "get": {
-        "description": "Returns the preparation descriptor, not a media URL.\n\nWho may call it: **profile**.",
+        "description": "Returns the preparation descriptor, including progress_percent for active or ready conversions.\n\nWho may call it: **profile**.",
         "operationId": "getDownload",
         "parameters": [
           {
@@ -12680,7 +12683,7 @@
             }
           }
         },
-        "summary": "Returns the preparation descriptor, not a media URL",
+        "summary": "Returns the preparation descriptor, including progress_percent for active or ready conversions",
         "tags": [
           "Downloads"
         ],

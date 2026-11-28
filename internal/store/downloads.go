@@ -36,6 +36,9 @@ type Download struct {
 	SourceMTimeNS  int64  `json:"-"`
 	SourceCacheKey string `json:"-"`
 	Snapshot       string `json:"-"`
+
+	// ProgressPercent is populated by the API from the active conversion or ready state.
+	ProgressPercent *int `json:"progress_percent,omitempty"`
 }
 
 const downloadCols = `id,item_id,file_id,revision,state,reason_code,source_size,sha256,created_at,user_id,session_hash,idempotency_key,source_path,source_mtime,source_mtime_ns,source_cache_key,snapshot,quality,output_size`

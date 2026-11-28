@@ -53,6 +53,14 @@ starting new encodes during foreground playback. An already-running encode uses 
 encoding threads. A failed record needs release and a new operation. GET/HEAD never starts a hash,
 probe, scan or provider call.
 
+Converted descriptors may include `progress_percent` on create/replay, list and detail.
+Use a determinate bar when present. While preparing, the integer percentage estimates
+encoded media time (0–99). Arc holds it at 99 while it verifies and publishes the file.
+Ready converted copies report 100. The field is absent for queued work, original downloads,
+failed attempts and older servers. Progress can restart from the beginning after a server
+restart. Downloading the ready file has its own progress based on received bytes.
+
+
 `GET /downloads/{id}/manifest` returns200 only for current ready preparation with its stored bundle.
 Its fields are:
 
