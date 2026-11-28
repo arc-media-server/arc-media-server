@@ -128,8 +128,11 @@ type Manager struct {
 	// How far ahead of the player sessions convert (throttle.go); each session keeps its own copy.
 	throttling throttling
 	sessions   map[string]*Session
-	caps       Capabilities
-	hwChoice   string // the graphics device chosen in Settings ("" for Auto)
+	// Background download GPU work yields to playback and does not count against maxVideo.
+	downloadHardware *downloadHardwareLease
+	hardwarePlayback int
+	caps             Capabilities
+	hwChoice         string // the graphics device chosen in Settings ("" for Auto)
 }
 
 // ErrBusy means as many videos are being converted as Settings allows.
@@ -194,6 +197,7 @@ func (m *Manager) Close() {
 	for id := range m.sessions {
 		m.stopLocked(id)
 	}
+	m.yieldDownloadHardwareLocked()
 	m.mu.Unlock()
 	m.workers.Wait()
 }
@@ -259,6 +263,10 @@ func (m *Manager) Start(opts Options) (*Session, error) {
 		cmd.Env = withVADriver(os.Environ(), opts.HWDriver)
 	}
 	cmd.Stderr = &s.stderr
+	hardware := !opts.CopyVideo && opts.HWEncoder != ""
+	if hardware {
+		m.yieldDownloadHardwareLocked()
+	}
 	if err := cmd.Start(); err != nil {
 		if s.outputWatcher != nil {
 			s.outputWatcher.Close()
@@ -271,11 +279,19 @@ func (m *Manager) Start(opts Options) (*Session, error) {
 		"copy_audio", opts.CopyAudio, "audio_codec", opts.AudioCodec, "start", time.Duration(s.OffsetMS)*time.Millisecond)
 	m.log.Debug("ffmpeg", "args", strings.Join(args, " "))
 	s.proc = cmd.Process
+	if hardware {
+		m.hardwarePlayback++
+	}
 	m.workers.Add(1)
 	go s.throttle()
 	go func() {
 		defer m.workers.Done()
 		err := cmd.Wait()
+		if hardware {
+			m.mu.Lock()
+			m.hardwarePlayback--
+			m.mu.Unlock()
+		}
 		s.mu.Lock()
 		if err != nil && ctx.Err() == nil {
 			s.err = fmt.Errorf("FFmpeg stopped: %s", FFmpegFailure(s.stderr.String(), opts.Path))
@@ -295,15 +311,8 @@ func (m *Manager) Start(opts Options) (*Session, error) {
 func buildArgs(o Options, start float64, dir string) []string {
 	a := []string{"-hide_banner", "-nostdin", "-v", "error"}
 	encode := !o.CopyVideo
-	if encode && o.HWEncoder == "h264_vaapi" {
-		device := o.HWDevice
-		if device == "" {
-			device = "/dev/dri/renderD128"
-		}
-		a = append(a, "-vaapi_device", device)
-	}
-	if encode && o.HWEncoder == "h264_qsv" && o.HWDevice != "" {
-		a = append(a, "-qsv_device", o.HWDevice)
+	if encode {
+		a = append(a, hardwareDeviceArgs(o.HWEncoder, o.HWDevice)...)
 	}
 	if encode && o.HWEncoder != "" {
 		// Decode on the graphics card too when it can; frames come back for filtering.
@@ -326,9 +335,7 @@ func buildArgs(o Options, start float64, dir string) []string {
 	var pre, post []string
 	if encode {
 		pre = SoftwareVideoFilters(o.MaxHeight, o.ToneMap, o.FastToneMap)
-	}
-	if encode && o.HWEncoder == "h264_vaapi" {
-		post = append(post, "format=nv12", "hwupload")
+		post = hardwareUploadFilters(o.HWEncoder)
 	}
 	if encode && o.BurnSubtitle >= 0 {
 		in := fmt.Sprintf("[0:%d]", o.VideoStream)
@@ -446,12 +453,16 @@ func encoderArgs(o Options) []string {
 			kbps = 2500
 		}
 	}
-	k, max, buf := strconv.Itoa(kbps)+"k", strconv.Itoa(kbps*3/2)+"k", strconv.Itoa(kbps*2)+"k"
-	a := []string{"-c:v", o.HWEncoder, "-b:v", k, "-maxrate", max, "-bufsize", buf}
-	if o.HWLowPower {
+	return hardwareEncoderArgs(o.HWEncoder, o.HWLowPower, kbps, kbps*3/2, true)
+}
+
+func hardwareEncoderArgs(encoder string, lowPower bool, kbps, maxKbps int, allowSoftware bool) []string {
+	k, max, buf := strconv.Itoa(kbps)+"k", strconv.Itoa(maxKbps)+"k", strconv.Itoa(kbps*2)+"k"
+	a := []string{"-c:v", encoder, "-b:v", k, "-maxrate", max, "-bufsize", buf}
+	if lowPower {
 		a = append(a, "-low_power", "1")
 	}
-	switch o.HWEncoder {
+	switch encoder {
 	case "h264_nvenc":
 		a = append(a, "-preset", "p4", "-profile:v", "high", "-pix_fmt", "yuv420p", "-forced-idr", "1")
 	case "h264_qsv":
@@ -459,7 +470,11 @@ func encoderArgs(o Options) []string {
 	case "h264_amf":
 		a = append(a, "-quality", "balanced", "-profile:v", "high", "-pix_fmt", "yuv420p")
 	case "h264_videotoolbox":
-		a = append(a, "-profile:v", "high", "-pix_fmt", "yuv420p", "-allow_sw", "1")
+		software := "0"
+		if allowSoftware {
+			software = "1"
+		}
+		a = append(a, "-profile:v", "high", "-pix_fmt", "yuv420p", "-allow_sw", software)
 	case "h264_vaapi":
 		a = append(a, "-profile:v", "high")
 	}

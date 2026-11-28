@@ -46,15 +46,24 @@ const (
 	freeSpaceReserve  = uint64(512 << 20)
 )
 
+// AcquireHardware returns a zero device when hardware conversion is disabled or unavailable.
+type AcquireHardware func(context.Context) (context.Context, transcode.HardwareDevice, func(), error)
+
 type conversion struct {
-	ffmpeg func() string
-	probe  func(context.Context, string) (*probe.Result, error)
-	caps   func() transcode.Capabilities
+	ffmpeg   func() string
+	probe    func(context.Context, string) (*probe.Result, error)
+	caps     func() transcode.Capabilities
+	hardware AcquireHardware
 }
 
 // ConfigureConversion is called once before the worker or API starts.
 func (m *Manager) ConfigureConversion(ffmpeg func() string, inspect func(context.Context, string) (*probe.Result, error), caps func() transcode.Capabilities) {
 	m.conversion = conversion{ffmpeg: ffmpeg, probe: inspect, caps: caps}
+}
+
+// ConfigureHardware is called before the worker starts.
+func (m *Manager) ConfigureHardware(acquire AcquireHardware) {
+	m.conversion.hardware = acquire
 }
 
 func (m *Manager) ConversionAvailable() bool {
@@ -72,12 +81,6 @@ func (m *Manager) convert(ctx context.Context, d *store.Download, file *store.Me
 	}
 	ffmpeg := m.conversion.ffmpeg()
 	limit, err := m.bundles.availableConvertedBytes()
-	if free, freeErr := diskspace.Available(stage); freeErr == nil {
-		if free <= freeSpaceReserve {
-			return conversionFailure("conversion_storage_limit")
-		}
-		limit = min(limit, int64(min(free-freeSpaceReserve, uint64(maxConvertedFile))))
-	}
 	if err != nil || limit <= 8<<20 {
 		return conversionFailure("conversion_storage_limit")
 	}
@@ -156,19 +159,48 @@ func (m *Manager) convert(ctx context.Context, d *store.Download, file *store.Me
 
 	out := filepath.Join(stage, convertedFilename)
 	filters := transcode.SoftwareVideoFilters(q.MaxHeight, toneMap, fastToneMap)
-	kbps := strconv.Itoa(q.VideoKbps) + "k"
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-xerror", "-nostats", "-progress", "pipe:1", "-threads", "2",
-		"-i", file.Path, "-map", "0:V:0"}
+	input := []string{"-i", file.Path, "-map", "0:V:0"}
 	if audio != nil {
-		args = append(args, "-map", "0:"+strconv.Itoa(audio.Index),
+		input = append(input, "-map", "0:"+strconv.Itoa(audio.Index),
 			"-metadata:s:a:0", "language="+audio.Language, "-metadata:s:a:0", "title="+audio.Title)
 	}
-	args = append(args, "-filter_threads", "2", "-vf", strings.Join(filters, ","),
-		"-c:v", "libx264", "-threads:v", "2", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
-		"-maxrate", kbps, "-bufsize", strconv.Itoa(q.VideoKbps*2)+"k",
-		"-c:a", "aac", "-ac", "2", "-b:a", "160k", "-map_metadata", "-1",
-		"-movflags", "+faststart", "-fs", strconv.FormatInt(limit, 10), "-f", "mp4", out)
-	if err = m.encode(d.Revision, source.DurationMS, exec.CommandContext(cctx, ffmpeg, args...)); err != nil {
+	var attemptLimit int64
+	err = m.encodeWithHardware(cctx, d, out, func(encodeCtx context.Context, device transcode.HardwareDevice) error {
+		attemptLimit = limit
+		if free, freeErr := diskspace.Available(stage); freeErr == nil {
+			if free <= freeSpaceReserve {
+				return conversionFailure("conversion_storage_limit")
+			}
+			attemptLimit = min(attemptLimit, int64(min(free-freeSpaceReserve, uint64(maxConvertedFile))))
+		}
+		if attemptLimit <= 8<<20 {
+			return conversionFailure("conversion_storage_limit")
+		}
+		args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-xerror", "-nostats", "-progress", "pipe:1", "-threads", "2"}
+		if device.Encoder != "" {
+			hardwareInput, video := device.DownloadVideoArgs(filters, q.VideoKbps)
+			args = append(args, hardwareInput...)
+			args = append(args, input...)
+			args = append(args, "-filter_threads", "2")
+			args = append(args, video...)
+		} else {
+			args = append(args, input...)
+			kbps := strconv.Itoa(q.VideoKbps) + "k"
+			args = append(args, "-filter_threads", "2", "-vf", strings.Join(filters, ","),
+				"-c:v", "libx264", "-threads:v", "2", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+				"-maxrate", kbps, "-bufsize", strconv.Itoa(q.VideoKbps*2)+"k")
+		}
+		args = append(args, "-c:a", "aac", "-ac", "2", "-b:a", "160k", "-map_metadata", "-1",
+			"-movflags", "+faststart", "-fs", strconv.FormatInt(attemptLimit, 10), "-f", "mp4", out)
+		cmd := exec.CommandContext(encodeCtx, ffmpeg, args...)
+		device.ConfigureCommand(cmd)
+		return m.encode(d.Revision, source.DurationMS, cmd)
+	})
+	if err != nil {
+		var reason conversionFailure
+		if errors.As(err, &reason) {
+			return conversionError(reason)
+		}
 		return conversionError("conversion_encoder_failed")
 	}
 	f, err := os.Open(out)
@@ -181,7 +213,7 @@ func (m *Manager) convert(ctx context.Context, d *store.Download, file *store.Me
 		return conversionFailure("conversion_output_unavailable")
 	}
 	// FFmpeg may exit successfully when -fs ends an encode early. Verify the completed output.
-	if info.Size() >= limit-(1<<20) {
+	if info.Size() >= attemptLimit-(1<<20) {
 		return conversionFailure("conversion_storage_limit")
 	}
 	result, err := m.conversion.probe(cctx, out)
