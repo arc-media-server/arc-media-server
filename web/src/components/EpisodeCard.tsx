@@ -5,7 +5,7 @@ import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Check, Play } from 'lucide-react';
-import type { Item } from '@/lib/api';
+import { itemHref, type Item } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useSpoilerGuard } from '@/lib/home';
 import { ArcArtwork } from './ArcArtwork';
@@ -30,7 +30,7 @@ export function ResumeCard({ item, className, arc, onRemove, hover, onSelect, se
   const hideSpoilers = useSpoilerGuard()(item);
   const art = (hideSpoilers && item.images?.series_backdrop) || (item.images?.primary ?? item.images?.series_backdrop ?? item.images?.backdrop);
   const blur = hideSpoilers && art === item.images?.primary;
-  const href = isEpisode ? `/series/${item.parent_id}` : `/movie/${item.id}`;
+  const href = itemHref(item);
   const left = remaining(item);
   const actions = hover && !onSelect ? hover : undefined;
 

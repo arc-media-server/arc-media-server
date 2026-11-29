@@ -1,12 +1,11 @@
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { MediaInfoDialog } from '@/components/SourceFormats';
 import { EpisodeDetailsDialog } from '@/components/EpisodeDetails';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { motion } from 'motion/react';
 import { AlertTriangle, BookOpen, Info, Play, Shuffle, SlidersHorizontal } from 'lucide-react';
-import { api, type SeasonEpisode } from '@/lib/api';
+import { api, seasonHref, type SeasonEpisode, type SeasonsResponse } from '@/lib/api';
 import { nextToPlay } from '@/lib/next-episode';
 import * as fmt from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -31,15 +30,14 @@ import { StarRating, WatchlistButton } from '@/components/Rating';
 import { SimilarRow } from '@/components/Similar';
 import { episodeCode, ProgressBar, progressOf } from '@/components/WatchState';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { PosterCard } from '@/components/PosterCard';
+import { RowShell } from '@/components/RowShell';
+import { cardClass } from '@/components/MediaRow';
 
-const UNPLACED = -1;
-
-export function SeriesPage() {
-  const { t } = useTranslation('titles');
-  const { id } = useParams();
+/** A show's seasons in its episode order (and its orders), kept fresh while a scan runs. */
+export function useSeasons(id: string | undefined) {
   const qc = useQueryClient();
   const showMissing = usePrefs().data?.show_missing_episodes === true;
-  const [season, setSeason] = useState<number | null>(null);
   const libraries = useLibraries().data;
   const scanning = libraries?.some((library) => library.scan.running) ?? false;
   const wasScanning = useRef(scanning);
@@ -58,6 +56,14 @@ export function SeriesPage() {
     queryFn: () => api.seasons(id!, { missing: showMissing }),
     refetchInterval: scanning ? 3000 : false,
   });
+  return { orderings, seasons, libraries };
+}
+
+export function SeriesPage() {
+  const { t } = useTranslation('titles');
+  const { id } = useParams();
+  const qc = useQueryClient();
+  const { orderings, seasons, libraries } = useSeasons(id);
 
   const refresh = useMutation({
     mutationFn: () => api.refreshSeries(id!),
@@ -67,39 +73,20 @@ export function SeriesPage() {
     },
   });
 
-
-
   const data = seasons.data;
   const series = data?.series;
   const analysis = useAnalyzeItem(series);
   const { open: openDialog, dialogs } = useItemDialogs(series);
   const admin = useIsAdmin();
   const play = usePlayer();
-  const tabs = useMemo(() => {
-    if (!data) return [];
-    const seasonTabs = data.seasons.map((s) => ({ number: s.season_number, name: s.name, count: s.episodes.length }));
-    if (data.unplaced.length) seasonTabs.push({ number: UNPLACED, name: t('titles:series.notInOrder'), count: data.unplaced.length });
-    return seasonTabs;
-  }, [data, t]);
-
-  // Default to the first season whenever the available seasons change.
-  useEffect(() => {
-    if (tabs.length && (season === null || !tabs.some((t) => t.number === season))) setSeason(tabs[0].number);
-  }, [tabs, season]);
-
   useThemeMusic(series?.theme_url);
 
   if (seasons.error) return <ErrorState error={seasons.error} />;
   if (!data || !series) return <div className="h-[60vh] animate-pulse bg-surface" />;
 
-  const episodes =
-    season === UNPLACED ? data.unplaced : (data.seasons.find((s) => s.season_number === season)?.episodes ?? []);
   const available = data.seasons.reduce((n, s) => n + s.episodes.filter((e) => e.available).length, 0);
   const upNext = nextToPlay(data.seasons.flatMap((s) => s.episodes));
   const details = detailParts(series);
-  const seasonEpisodes = season === UNPLACED ? [] : episodes.filter((e) => e.available);
-  const currentSeason = season === UNPLACED ? undefined : data.seasons.find((s) => s.season_number === season);
-  const seasonWatched = seasonEpisodes.length > 0 && seasonEpisodes.every((e) => e.user_data?.played);
 
   return (
     <Page className="pb-20">
@@ -156,84 +143,8 @@ export function SeriesPage() {
         {analysis.notice}
         <ErrorNotice error={orderings.error} onRetry={() => void orderings.refetch()} />
       </div>
+      <SeasonsRow data={data} />
       <CastRow credits={series.credits} />
-
-      <div className="sticky top-0 z-30 border-b border-border bg-background/80 backdrop-blur-2xl">
-        <div className="flex flex-wrap items-center gap-3 px-6 py-3 md:px-10">
-          <div className="scrollbar-none -mx-1 flex w-full gap-1 overflow-x-auto px-1 sm:w-auto sm:flex-1">
-            {tabs.map((t) => (
-              <button
-                key={t.number}
-                onClick={() => setSeason(t.number)}
-                className={cn(
-                  'relative shrink-0 rounded-full px-4 py-1.5 text-[13.5px] font-medium transition-colors',
-                  season === t.number ? 'text-background' : 'text-muted hover:text-foreground',
-                  t.number === UNPLACED && season !== t.number && 'text-warning',
-                )}
-              >
-                {season === t.number && (
-                  <motion.span
-                    layoutId="season-pill"
-                    className={cn('absolute inset-0 rounded-full', t.number === UNPLACED ? 'bg-warning' : 'bg-foreground')}
-                    transition={{ type: 'spring', bounce: 0.15, duration: 0.45 }}
-                  />
-                )}
-                <span className="relative">{t.name}</span>
-              </button>
-            ))}
-          </div>
-          {seasonEpisodes.length > 1 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                const q = shuffled(episodeQueue(seasonEpisodes, series.title));
-                if (q.length) play(q[0], q);
-              }}
-            >
-              <Shuffle /> {t("titles:series.shuffleSeason")}</Button>
-          )}
-          {season !== null && season !== UNPLACED && seasonEpisodes.length > 0 && (
-            <WatchedButton itemId={series.id} season={season} watched={seasonWatched} size="sm" variant="ghost" label />
-          )}
-        </div>
-      </div>
-
-      <div className="px-6 pt-6 md:px-10">
-        {currentSeason && (currentSeason.poster || currentSeason.overview) && (
-          <div className="mb-6 flex items-start gap-5">
-            {currentSeason.poster && (
-              <Artwork src={currentSeason.poster} alt={currentSeason.name} icon="tv" className="w-24 shrink-0 rounded-xl shadow-lg ring-1 ring-border sm:w-28" />
-            )}
-            <div className="min-w-0 max-w-3xl pt-1">
-              <h2 className="text-lg font-semibold">{currentSeason.name}</h2>
-              <p className="mt-0.5 text-xs text-subtle">{t('titles:series.availableEpisodes', { count: currentSeason.episodes.filter((e) => e.available).length })}</p>
-              {currentSeason.overview && <p className="mt-2 line-clamp-5 text-sm leading-relaxed text-muted">{currentSeason.overview}</p>}
-            </div>
-          </div>
-        )}
-        {season === UNPLACED && (
-          <p className="mb-5 max-w-2xl text-sm text-muted">            <Trans ns="titles" i18nKey="series.unplacedExplanation" values={{ order: data.ordering?.name }}
-              components={{ order: <span className="text-foreground" /> }} /></p>
-        )}
-        <motion.div
-          key={`${season}-${data.ordering?.id}`}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-          className="divide-y divide-border"
-        >
-          {episodes.map((ep) => (
-            <EpisodeRow
-              key={`${ep.id}-${ep.episode_number}`}
-              episode={ep}
-              seriesTitle={series.title}
-              unplaced={season === UNPLACED}
-              admin={admin}
-            />
-          ))}
-        </motion.div>
-      </div>
       <CollectionRows item={series} />
       <SimilarRow item={series} />
       <ExtrasRow extras={series.extras} title={series.title} />
@@ -244,11 +155,58 @@ export function SeriesPage() {
   );
 }
 
-function playEpisode(play: ReturnType<typeof usePlayer>, ep: SeasonEpisode, seriesTitle: string, fromStart = false) {
+/**
+ * The show's seasons as posters (as Plex), each opening its own page with its overview and
+ * episodes. Episodes the show's order doesn't place get a card of their own, so nothing goes missing.
+ */
+function SeasonsRow({ data }: { data: SeasonsResponse }) {
+  const { t } = useTranslation('titles');
+  const series = data.series;
+  return (
+    <RowShell title={t('titles:series.seasonsRow')} empty={data.seasons.length === 0 && data.unplaced.length === 0} className="mt-8">
+      {data.seasons.map((season) => {
+        const available = season.episodes.filter((e) => e.available);
+        const unwatched = available.filter((e) => !e.user_data?.played).length;
+        return (
+          <PosterCard
+            key={season.season_number}
+            item={series}
+            className={cardClass('poster')}
+            overrides={{
+              image: season.poster,
+              title: season.name,
+              subtitle: available.length === season.episodes.length
+                ? t('titles:series.availableEpisodes', { count: available.length })
+                : t('titles:series.episodesOf', { available: available.length, count: season.episodes.length }),
+              href: seasonHref(series.id, season.season_number),
+              badge: { watched: available.length > 0 && unwatched === 0, unwatched },
+              progress: 0,
+            }}
+          />
+        );
+      })}
+      {data.unplaced.length > 0 && (
+        <PosterCard
+          item={series}
+          className={cardClass('poster')}
+          overrides={{
+            title: t('titles:series.notInOrder'),
+            subtitle: t('titles:series.availableEpisodes', { count: data.unplaced.length }),
+            href: seasonHref(series.id, 'unplaced'),
+            noBadge: true,
+            progress: 0,
+          }}
+        />
+      )}
+    </RowShell>
+  );
+}
+
+export function playEpisode(play: ReturnType<typeof usePlayer>, ep: SeasonEpisode, seriesTitle: string, fromStart = false) {
   play(nowPlayingFor({ ...ep, series_title: seriesTitle }, fromStart));
 }
 
-function PlayButton({ episode, seriesTitle }: { episode: SeasonEpisode; seriesTitle: string }) {
+export function PlayButton({ episode, seriesTitle }: { episode: SeasonEpisode; seriesTitle: string }) {
   const { t } = useTranslation('titles');
   const play = usePlayer();
   const resume = episode.user_data?.position_ms;
@@ -266,7 +224,7 @@ type EpisodeDialog = 'details' | 'media' | 'playback' | null;
  * hide-on-hover); the rest is in the episode's "⋯", the title page's menu: Play next, Add to
  * queue, Add to Playlist, Playback options, Episode details, Media Info, then the owner's tools.
  */
-function EpisodeRow({
+export function EpisodeRow({
   episode: ep,
   seriesTitle,
   unplaced,

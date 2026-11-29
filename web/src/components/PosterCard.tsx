@@ -11,7 +11,7 @@ import { cardYear } from '@/lib/kinds';
 import { ArcArtwork } from './ArcArtwork';
 import { Artwork } from './Artwork';
 import { ContinueCardMenu } from './CardMenu';
-import { episodeCode, ProgressBar, progressOf, CountBadge, WatchBadge } from './WatchState';
+import { episodeCode, ProgressBar, progressOf, CountBadge, WatchBadge, type WatchState } from './WatchState';
 
 /** What a card shows, when it's not simply an item's own poster and name. */
 export interface CardOverrides {
@@ -24,6 +24,12 @@ export interface CardOverrides {
   noBadge?: boolean;
   /** A number to show in the badge's place instead, with what it counts (a season's new episodes). */
   count?: { value: number; label: string };
+  /** The watched tick or unwatched count of a group of episodes (a season) instead of the item's. */
+  badge?: WatchState;
+  /** Where the card opens, when it's not the item's own page (a season's page). */
+  href?: string;
+  /** Progress to show instead of the item's own (none for a season). */
+  progress?: number;
 }
 
 /**
@@ -66,8 +72,8 @@ export function PosterCard({
         <Artwork src={image} alt={title} fallbackTitle={title} icon={item.kind === 'movie' ? 'film' : 'tv'} />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/0 via-transparent to-white/5 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
         {hover && !onSelect && <CardScrim />}
-        {overrides?.count ? <CountBadge count={overrides.count.value} label={overrides.count.label} /> : !overrides?.noBadge && <WatchBadge item={item} />}
-        <ProgressBar value={progressOf(item)} />
+        {overrides?.count ? <CountBadge count={overrides.count.value} label={overrides.count.label} /> : !overrides?.noBadge && <WatchBadge item={item} state={overrides?.badge} />}
+        <ProgressBar value={overrides?.progress ?? progressOf(item)} />
         {onSelect && <SelectMark selected={!!selected} />}
       </div>
       <div className="mt-2.5 px-0.5">
@@ -87,7 +93,7 @@ export function PosterCard({
           {card}
         </button>
       ) : (
-        <Link to={itemHref(item)} className="block outline-none" draggable={false}>
+        <Link to={overrides?.href ?? itemHref(item)} className="block outline-none" draggable={false}>
           {card}
         </Link>
       )}
@@ -170,7 +176,7 @@ export function ThumbCard({
           {card}
         </button>
       ) : (
-        <Link to={itemHref(item)} className="block outline-none" draggable={false}>
+        <Link to={overrides?.href ?? itemHref(item)} className="block outline-none" draggable={false}>
           {card}
         </Link>
       )}

@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Reorder, useDragControls } from 'motion/react';
 import { ArrowUp, ArrowDown, GripVertical, ListVideo, Loader2, Pencil, Play, Plus, Shuffle, Trash2, Wand2, X } from 'lucide-react';
 import { shuffled } from '@/lib/shuffle';
-import { api, type Playlist, type PlaylistEntry, type RowFilter } from '@/lib/api';
+import { api, itemHref, type Playlist, type PlaylistEntry, type RowFilter } from '@/lib/api';
 import { FilterFields, FilterPreview } from '@/components/FilterFields';
 import { useLibraries } from '@/components/Sidebar';
 import * as fmt from '@/lib/format';
@@ -215,7 +215,7 @@ function EntryRow({ entry, index, onPlay, onDrop, onRemove, onMoveUp, onMoveDown
           <Play className="size-5 fill-white text-white" />
         </span>
       </button>
-      <Link to={episode ? `/series/${it.parent_id}` : `/movie/${it.id}`} className="min-w-0 flex-1">
+      <Link to={itemHref(it)} className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium hover:underline">{episode ? it.series_title : it.title}</p>
         <p className="truncate text-xs text-subtle">
           {episode ? [it.season_number !== undefined && t('entries.episodeCode', { season: it.season_number, episode: String(it.episode_number) }), it.title].filter(Boolean).join(' · ') : it.year}

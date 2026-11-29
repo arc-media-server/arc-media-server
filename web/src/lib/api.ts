@@ -1424,12 +1424,17 @@ export function backdropUrl(item: Item): string | undefined {
   return item.images?.backdrop_full ?? item.images?.backdrop;
 }
 
-export function itemHref(item: Item): string {
+/** A season's page ("unplaced" for the episodes the show's order doesn't place). */
+export function seasonHref(seriesId: string, season: number | 'unplaced'): string {
+  return `/series/${seriesId}/season/${season}`;
+}
+
+export function itemHref(item: Pick<Item, 'id' | 'kind' | 'parent_id' | 'season_number'>): string {
   switch (item.kind) {
     case 'series':
       return `/series/${item.id}`;
     case 'episode':
-      return `/series/${item.parent_id}`;
+      return item.season_number !== undefined ? seasonHref(item.parent_id!, item.season_number) : `/series/${item.parent_id}`;
     default:
       return `/movie/${item.id}`;
   }

@@ -11,6 +11,7 @@ import { Home } from './pages/Home';
 import { LibraryPage } from './pages/Library';
 import { MoviePage } from './pages/Movie';
 import { SeriesPage } from './pages/Series';
+import { SeasonPage } from './pages/Season';
 import { SearchPage } from './pages/Search';
 import { HealthPage } from './pages/Health';
 import { BackupsPage } from './pages/Backups';
@@ -56,6 +57,7 @@ export function App() {
             <Route path="/library/:id" element={<LibraryPage />} />
             <Route path="/movie/:id" element={<MoviePage />} />
             <Route path="/series/:id" element={<SeriesPage />} />
+            <Route path="/series/:id/season/:season" element={<SeasonPage />} />
             <Route path="/collection/:id" element={<CollectionPage />} />
             <Route path="/playlists" element={<PlaylistsPage />} />
             <Route path="/watchlist" element={<WatchlistPage />} />

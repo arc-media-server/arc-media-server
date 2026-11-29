@@ -20,13 +20,19 @@ export function ProgressBar({ value, className }: { value: number; className?: s
   );
 }
 
+/** A group of episodes' watch state (a season), for a badge drawn on its show's item. */
+export interface WatchState {
+  watched: boolean;
+  unwatched: number;
+}
+
 /**
  * The corner badge on a poster: a tick when watched, or for a show the number of unwatched episodes.
  */
-export function WatchBadge({ item, className }: { item: Item; className?: string }) {
+export function WatchBadge({ item, state, className }: { item: Item; state?: WatchState; className?: string }) {
   const { t } = useTranslation('titles');
-  const watched = item.kind === 'series' ? item.unwatched_count === 0 : item.user_data?.played;
-  const count = item.kind === 'series' ? (item.unwatched_count ?? 0) : 0;
+  const watched = state ? state.watched : item.kind === 'series' ? item.unwatched_count === 0 : item.user_data?.played;
+  const count = state ? state.unwatched : item.kind === 'series' ? (item.unwatched_count ?? 0) : 0;
   if (!watched && count === 0) return null;
   return (
     <span
