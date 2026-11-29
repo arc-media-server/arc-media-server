@@ -94,17 +94,17 @@ Connect these apps to your Arc server. Each repository has screenshots and insta
       <a href="https://github.com/arc-media-server/arc-apple">
         <img src="https://raw.githubusercontent.com/arc-media-server/arc-apple/main/docs/screenshots/home.jpg" width="320" alt="Arc Home on Apple TV">
         <br>
-        <strong>Arc for Apple TV</strong>
+        <strong>Arc for Apple</strong>
       </a>
-      <br><sub>Apple TV · tvOS 18+</sub>
+      <br><sub>Apple TV, iPhone and iPad · tvOS and iOS 18+</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <a href="https://github.com/arc-media-server/arc-android">
         <img src="https://raw.githubusercontent.com/arc-media-server/arc-android/main/docs/screenshots/home.jpg" width="320" alt="Arc Home on Google TV">
         <br>
-        <strong>Arc for Android TV</strong>
+        <strong>Arc for Android</strong>
       </a>
-      <br><sub>Android TV and Google TV · Android 8.0+</sub>
+      <br><sub>Android TV, Google TV, phones and tablets · Android 8.0+</sub>
     </td>
   </tr>
   <tr>
