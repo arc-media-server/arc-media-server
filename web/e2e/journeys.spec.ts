@@ -711,11 +711,16 @@ test('alternate episode order persists and unplaced files remain visible', async
   await addLibrary(page, 'Test Shows', media.shows, true);
   await page.locator('aside').getByRole('link', { name: 'Test Shows', exact: true }).click();
   await page.getByRole('link', { name: /Arc Show/ }).first().click({ position: { x: 12, y: 60 } }); // beside the poster's hover buttons
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const show = page.url();
+  // The show's page lists its seasons; a season's episodes are on its own page.
+  await page.getByRole('link', { name: /^Season 1\b/ }).click();
   const first = page.getByText('First Chapter', { exact: true });
   const second = page.getByText('Second Chapter', { exact: true });
   await expect(first).toBeVisible();
   await expect(second).toBeVisible();
   expect((await first.boundingBox())!.y).toBeLessThan((await second.boundingBox())!.y);
+  await page.goto(show);
   await openOrdering(page);
 
   await chooseDisplay(page, /Story Order/);
@@ -723,14 +728,16 @@ test('alternate episode order persists and unplaced files remain visible', async
   await openOrdering(page);
   await expect(page.getByRole('combobox',{name:'Display order',exact:true}).locator('option:checked')).toContainText('Story Order');
   await page.getByRole('button', {name:'Cancel',exact:true}).click();
-  await expect.poll(async () => (await second.boundingBox())!.y < (await first.boundingBox())!.y).toBe(true);
   await page.reload();
   await openOrdering(page);
   await expect(page.getByRole('combobox',{name:'Display order',exact:true}).locator('option:checked')).toContainText('Story Order');
   await page.getByRole('button', {name:'Cancel',exact:true}).click();
+  await page.getByRole('link', { name: /^Story Season\b/ }).click();
   await expect(second).toBeVisible();
   expect((await second.boundingBox())!.y).toBeLessThan((await first.boundingBox())!.y);
-  await page.getByRole('button', { name: /Not in This Order/ }).click();
+  // Files the order doesn't place have a card and page of their own.
+  await page.goto(show);
+  await page.getByRole('link', { name: /^Not in This Order\b/ }).click();
   await expect(page.getByText('Episode 99', { exact: true })).toBeVisible();
 });
 

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Loader2, MonitorPlay, Pause, Play, Square } from 'lucide-react';
-import { api, type DownloadActivity, type LogLine, type Playback } from '@/lib/api';
+import { api, itemHref, type DownloadActivity, type LogLine, type Playback } from '@/lib/api';
 import * as fmt from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Artwork } from '@/components/Artwork';
@@ -94,7 +94,7 @@ function DownloadCard({ download }: { download: DownloadActivity }) {
   const { t } = useTranslation('reports');
   const { title, subtitle } = dashboardTitle(download.item);
   const item = download.item;
-  const href = item.kind === 'episode' ? `/series/${item.parent_id}` : `/movie/${item.id}`;
+  const href = itemHref(item);
   const transferBytes = download.transfer_bytes ?? 0;
   const sentBytes = download.sent_bytes ?? 0;
   const percent = transferBytes > 0 ? Math.min(100, 100 * sentBytes / transferBytes) : download.progress_percent;
@@ -135,7 +135,7 @@ function DownloadCard({ download }: { download: DownloadActivity }) {
 function PlaybackCard({ playback: p, onStop }: { playback: Playback; onStop: () => void }) {
   const { t } = useTranslation('reports');
   const { title, subtitle } = dashboardTitle(p.item);
-  const href = p.item.kind === 'episode' ? `/series/${p.item.parent_id}` : `/movie/${p.item.id}`;
+  const href = itemHref(p.item);
   const image = p.item.images?.backdrop ?? p.item.images?.series_backdrop ?? p.item.images?.primary;
   const pct = p.duration_ms > 0 ? Math.min(100, (p.position_ms / p.duration_ms) * 100) : 0;
   const StateIcon = p.state === 'paused' ? Pause : p.state === 'buffering' ? Loader2 : Play;

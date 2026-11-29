@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { FolderPlus, Info, MoreHorizontal, Play, SlidersHorizontal } from 'lucide-react';
-import { api, backdropUrl, itemHref, type Item, type ItemQuery, type Library, type RecentCard } from '@/lib/api';
+import { api, backdropUrl, itemHref, seasonHref, type Item, type ItemQuery, type Library, type RecentCard } from '@/lib/api';
 import { navigationLibraries } from '@/lib/library-navigation';
 import { resolveRows, rowTitle, rowHref, rowQuery, usePrefs, visibleRows, type ResolvedRow } from '@/lib/home';
 import { runtime } from '@/lib/format';
@@ -69,6 +69,8 @@ function recentOverrides(c: RecentCard, style: CardStyle, seasonPosters: boolean
         // How many episodes are new, in the badge's corner (as Plex), with the season as its caption.
         count: n > 0 ? { value: n, label: i18n.t('home:rows.newEpisodes', { count: n }) } : undefined,
         noBadge: true,
+        // Opens the season's own page, where its new episodes are.
+        href: c.season_number !== undefined ? seasonHref(c.item.id, c.season_number) : undefined,
       };
     }
     default:

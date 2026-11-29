@@ -171,7 +171,7 @@ test('preplay: episode header and keyboard row choices target the selected episo
   await addLibrary(page, media.shows, true);
   const lib = (await (await page.request.get('/api/libraries')).json())[0];
   const series = (await (await page.request.get(`/api/items?library_id=${lib.id}&kind=series`)).json()).items[0];
-  await page.goto(`/series/${series.id}`);
+  await page.goto(`/series/${series.id}/season/1`);
   await focusedPlayback(page);
   await page.getByRole('button', { name: 'Playback options', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Playback options', exact: true });
