@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import type { Item } from '@/lib/api';
-import { ResumeCard } from './EpisodeCard';
+import { episodeCaption, ResumeCard } from './EpisodeCard';
 import { PosterCard, ThumbCard } from './PosterCard';
 import { RowShell } from './RowShell';
 export { RowShell } from './RowShell';
@@ -25,6 +25,7 @@ export function MediaRow({
   style = 'poster',
   play,
   seasonPosters,
+  showEpisodeTitle,
   onRemove,
   loading,
   error,
@@ -38,6 +39,8 @@ export function MediaRow({
   play?: boolean;
   /** Episodes on a poster row show their season's poster (when it has one) instead of the show's. */
   seasonPosters?: boolean;
+  /** Episode names get their own caption line above the episode code. */
+  showEpisodeTitle?: boolean;
   /** Cards offer "Remove from Continue Watching". */
   onRemove?: (item: Item) => void;
   loading?: boolean;
@@ -47,22 +50,23 @@ export function MediaRow({
 }) {
   return (
     <RowShell title={title} href={href} empty={items.length === 0} loading={loading} error={error} onRetry={onRetry}>
-      {items.map((item) =>
-        style === 'poster' ? (
+      {items.map((item) => {
+        const caption = showEpisodeTitle && item.kind === 'episode' ? episodeCaption(item) : undefined;
+        return style === 'poster' ? (
           <PosterCard
             key={item.id}
             {...cardProps?.(item)}
             item={item}
             className={cardClass(style)}
-            overrides={seasonPosters && item.images?.season_primary ? { image: item.images.season_primary } : undefined}
+            overrides={{ ...caption, image: seasonPosters ? item.images?.season_primary : undefined }}
             onRemove={onRemove}
           />
         ) : play ? (
-          <ResumeCard {...cardProps?.(item)} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} onRemove={onRemove} />
+          <ResumeCard {...cardProps?.(item)} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} caption={caption} onRemove={onRemove} />
         ) : (
-          <ThumbCard {...cardProps?.(item)} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} onRemove={onRemove} />
-        ),
-      )}
+          <ThumbCard {...cardProps?.(item)} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} overrides={caption} onRemove={onRemove} />
+        );
+      })}
     </RowShell>
   );
 }

@@ -14,11 +14,22 @@ import { ContinueCardMenu } from './CardMenu';
 import { usePlayer } from './Player';
 import { episodeCode, ProgressBar, progressOf } from './WatchState';
 
+/** The episode name and display number used on Recently Added and Continue Watching cards. */
+export function episodeCaption(item: Item) {
+  const { season_number: season, episode_number: episode } = item;
+  return {
+    subtitle: item.title,
+    detail: season !== undefined && episode !== undefined
+      ? season === 0 ? episodeCode(season, episode) : i18n.t('home:rows.episodeCode', { season, episode })
+      : i18n.t('home:rows.unplacedEpisode'),
+  };
+}
+
 /**
  * A landscape card for something to carry on with (Continue Watching, Up Next): clicking the
  * artwork plays it from where the profile left off. With `arc`, a backdrop card (see ArcArtwork).
  */
-export function ResumeCard({ item, className, arc, onRemove, hover, onSelect, selected }: { item: Item; className?: string; arc?: boolean; onRemove?: (item: Item) => void; hover?: CardHover; onSelect?: (e: MouseEvent) => void; selected?: boolean }) {
+export function ResumeCard({ item, className, arc, caption, onRemove, hover, onSelect, selected }: { item: Item; className?: string; arc?: boolean; caption?: ReturnType<typeof episodeCaption>; onRemove?: (item: Item) => void; hover?: CardHover; onSelect?: (e: MouseEvent) => void; selected?: boolean }) {
   const { t } = useTranslation('titles');
   const [menuOpen, setMenuOpen] = useState(false);
   const play = usePlayer();
@@ -67,7 +78,8 @@ export function ResumeCard({ item, className, arc, onRemove, hover, onSelect, se
       </button>
       <Link to={href} className="mt-2.5 block px-0.5">
         <p className="truncate text-[13px] font-medium leading-tight hover:underline">{title}</p>
-        <p className="mt-0.5 truncate text-xs text-subtle">{[subtitle, left].filter(Boolean).join(' · ')}</p>
+        {caption && <p className="mt-0.5 truncate text-xs text-subtle">{caption.subtitle}</p>}
+        <p className="mt-0.5 truncate text-xs text-subtle">{[caption?.detail ?? subtitle, left].filter(Boolean).join(' · ')}</p>
       </Link>
     </div>
   );
