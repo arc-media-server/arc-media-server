@@ -666,7 +666,7 @@ test('season labels keep episode group names with a numbered preference', async 
   await chooseDisplay(page, /Story Order/);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Edit', exact: true })).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Story Season', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Story Season\b/ })).toBeVisible();
 
   await page.goto('/libraries');
   const row = page.getByRole('region', { name: lib.name, exact: true });
@@ -680,24 +680,24 @@ test('season labels keep episode group names with a numbered preference', async 
   await expect(editor).toBeHidden();
 
   await page.goto('/series/' + item.id);
-  await expect(page.getByRole('button', { name: 'Story Season', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Story Season\b/ })).toBeVisible();
   await openOrdering(page);
   const showLabels = page.getByRole('combobox', { name: 'Season labels', exact: true });
   await expect(showLabels).toHaveValue('');
   await showLabels.selectOption('number');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Edit', exact: true })).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Story Season', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Story Season\b/ })).toBeVisible();
   await openOrdering(page);
   await expect(showLabels).toHaveValue('number');
   await chooseDisplay(page, /TMDB.*Aired Order/);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Season 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Season 1\b/ })).toBeVisible();
   await openOrdering(page);
   await chooseDisplay(page, /Story Order/);
   await showLabels.selectOption('');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Story Season', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Story Season\b/ })).toBeVisible();
 });
 
 test('comparison stages selections until Save, preserves Retry and remains owner-only', async ({ page }) => {
@@ -1142,7 +1142,7 @@ test('source labels keep HDR and profile-based audio with their own movie versio
 
 test('series file details show episode source tracks without claiming series-wide HDR', async ({ page }) => {
   const { item } = await seed(page, true);
-  await page.goto('/series/' + item.id);
+  await page.goto('/series/' + item.id + '/season/1');
   const button = page.getByRole('main').getByRole('button', { name: /^More for / }).first();
   await expect(button).toBeVisible();
   // Intercept only the on-demand item read; the series and episode list remain real.

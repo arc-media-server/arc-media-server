@@ -113,6 +113,9 @@ test('episode details: imported credits/counts, keyboard/phone, provider switchi
   expect((await page.request.put(`/api/items/${ep.id}/progress`, { data: { position_ms: 70000, duration_ms: 120000, state: 'stopped' } })).ok()).toBeTruthy();
   await page.goto(`/series/${series.id}`);
   await expect(page.getByText('14 episodes', { exact: true })).toBeVisible();
+  // Episodes are on their season's page.
+  await page.getByRole('link', { name: /^Season 1\b/ }).click();
+  await expect(page).toHaveURL(`/series/${series.id}/season/1`);
   // Only Watched and More sit on an episode row, always visible; the rest is in More.
   const more = page.getByRole('button', { name: 'More for My opening', exact: true });
   const actions = more.locator('../..');
@@ -165,7 +168,7 @@ test('episode details: unavailable request Retry and spoiler protection do not s
   let fail = true;
   await page.route('**/api/items/*', route => route.request().method() === 'GET' && fail
     ? route.fulfill({ status: 503, json: { error: 'Episode details unavailable' } }) : route.continue());
-  await page.goto(`/series/${series.id}`);
+  await page.goto(`/series/${series.id}/season/1`);
   await page.getByRole('button', { name: 'More for Opening', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Episode details…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Opening', exact: true });
@@ -195,6 +198,8 @@ test('inline specials: imported hints, save Retry, traversal, unknown fallback a
   await expect(page.getByRole('alert')).toContainText('Specials save unavailable');
   expect((await (await page.request.get(`/api/series/${series.id}/orderings`)).json()).inline_specials).toBe(false);
   fail = false; await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto(`/series/${series.id}/season/1`);
   await expect(page.getByRole('button', { name: 'More for Interlude', exact: true })).toBeVisible();
   await expect(page.getByText('Special 1', { exact: true })).toBeVisible();
   const next = await (await page.request.get(`/api/items/${first.id}/next`)).json(); expect(next.id).toBe(special.id);
@@ -241,7 +246,9 @@ test('season names and summaries are edited from Edit, Seasons, for the order be
   fail = false;
   await dialog.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  await expect(page.getByRole('button', { name: 'The First Run', exact: true })).toBeVisible();
+  // The show's Seasons row and the season's own page take the new name and summary.
+  await page.getByRole('link', { name: /^The First Run\b/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'The First Run', exact: true })).toBeVisible();
   await expect(page.getByText('A summary written by hand.', { exact: true })).toBeVisible();
   const saved: SeasonsResponse = await (await page.request.get(`/api/series/${series.id}/seasons`)).json();
   const season = saved.seasons.find(s => s.season_number === 1)!;

@@ -29,7 +29,8 @@ test('Recently Added: real initial import makes a season card and one episode ma
     await page.goto('/');
     const row = page.getByRole('region', { name: 'Recently Added in Batch imports', exact: true });
     await expect(row.getByText('Season 1', { exact: true })).toBeVisible();
-    await expect(row.locator(`a[href="/series/${cards[0].item.id}"]`)).toHaveCount(1);
+    // A season card opens that season's page.
+    await expect(row.locator(`a[href="/series/${cards[0].item.id}/season/1"]`)).toHaveCount(1);
     await rm(join(folder, 'Arc Show - S01E02.mp4'));
     expect((await page.request.post(`/api/libraries/${lib.id}/scan`)).status()).toBe(202);
     await expect.poll(async () => (await (await page.request.get(`/api/libraries/${lib.id}/scan`)).json()).running).toBe(false);
@@ -85,7 +86,9 @@ test('Recently Added: repeated batches keep counts, artwork and navigation when 
     await expect(row.getByLabel('2 new episodes', { exact: true })).toHaveCount(1);
     await expect(row.getByLabel('3 new episodes', { exact: true })).toHaveCount(1);
     await expect(row.getByText('6 new episodes', { exact: true })).toBeAttached();
-    await expect(row.locator(`a[href="/series/${show.id}"]`)).toHaveCount(3);
+    // Season cards open the season's page; the whole-show card opens the show.
+    await expect(row.locator(`a[href="/series/${show.id}/season/1"]`)).toHaveCount(2);
+    await expect(row.locator(`a[href="/series/${show.id}"]`)).toHaveCount(1);
     const rendered = row.locator(`[data-item="${show.id}"]`);
     await expect(rendered.nth(0).locator('img')).toHaveAttribute('src', seasonArt);
     await expect(rendered.nth(1).locator('img')).toHaveAttribute('src', seriesArt); // missing season artwork falls back
@@ -105,6 +108,6 @@ test('Recently Added: repeated batches keep counts, artwork and navigation when 
   await expect(row.locator(`[data-item="${show.id}"] img`)).toHaveCount(2);
   for (const img of await row.locator(`[data-item="${show.id}"] img`).all()) await expect(img).toHaveAttribute('src', seasonArt);
   await expect(row.getByText('6 new episodes', { exact: true })).toHaveCount(0);
-  await expect(row.locator(`a[href="/series/${show.id}"]`)).toHaveCount(2);
+  await expect(row.locator(`a[href="/series/${show.id}/season/1"]`)).toHaveCount(2);
   expect(errors).toEqual([]);
 });

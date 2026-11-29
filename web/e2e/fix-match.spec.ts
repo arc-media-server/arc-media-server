@@ -62,6 +62,14 @@ async function episodes(page: Page, id: string) {
   return seasons.seasons.flatMap((s: { episodes: { id: string; title: string; user_data?: { position_ms?: number } }[] }) => s.episodes);
 }
 
+
+/** The show's page lists its seasons; its episodes are on the season's own page. */
+async function openSeason(page: Page, episode: string) {
+  await page.getByRole('link', { name: /^Season 1\b/ }).click({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/season\/1$/);
+  await expect(page.getByText(episode).first()).toBeVisible();
+}
+
 test('fix match: the dialog closes at once and the show updates when its episodes arrive', async ({ page, media: _media, folder }, info) => {
   const show = await unmatchedShow(page, folder);
   const [first] = await episodes(page, show.id);
@@ -82,8 +90,8 @@ test('fix match: the dialog closes at once and the show updates when its episode
 
   expect((await fetch(`${fixture}/metadata-hold-episodes?hold=0`, { method: 'POST' })).ok).toBe(true);
   await expect(page.getByRole('status').filter({ hasText: 'Updated Arc Show from TMDB' })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('First Chapter').first()).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Arc Show from TMDB' })).toHaveCount(0, { timeout: 15_000 });
+  await openSeason(page, 'First Chapter');
   // The watched position stays with the episode, which keeps its id.
   const after = await episodes(page, show.id);
   expect(after.find((e: { id: string }) => e.id === first.id)).toMatchObject({ title: 'First Chapter', user_data: { position_ms: 75000 } });
@@ -132,7 +140,7 @@ test('fix match: a failure fetching the episodes shows on the page and can be re
   expect((await fetch(`${fixture}/metadata-fail?part=`, { method: 'POST' })).ok).toBe(true);
   await alert.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Updated Arc Show from TMDB' })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('First Chapter').first()).toBeVisible();
+  await openSeason(page, 'First Chapter');
 });
 
 test('fix match: a failure identifying the chosen show stays in the dialog with Retry', async ({ page, media: _media, folder }) => {
@@ -147,5 +155,5 @@ test('fix match: a failure identifying the chosen show stays in the dialog with 
   await alert.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByRole('heading', { name: 'Arc Show', exact: true })).toBeVisible();
-  await expect(page.getByText('First Chapter').first()).toBeVisible({ timeout: 30_000 });
+  await openSeason(page, 'First Chapter');
 });
