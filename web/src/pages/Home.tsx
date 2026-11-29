@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { PosterSizeControl } from '@/components/PosterSizeControl';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useWatchRooms, WatchRoomCard } from '@/components/WatchTogether';
-import { episodeCode } from '@/components/WatchState';
+import { episodeCaption } from '@/components/EpisodeCard';
 
 function MediaRow(props: ComponentProps<typeof SharedMediaRow>) {
   return <HomeRowActions>{cardProps => <SharedMediaRow {...props} cardProps={cardProps} />}</HomeRowActions>;
@@ -71,17 +71,11 @@ function recentOverrides(c: RecentCard, style: CardStyle, seasonPosters: boolean
         noBadge: true,
       };
     }
-    default: {
-      const { season_number: season, episode_number: episode } = c.item;
+    default:
       return {
         image: seasonPosters && style === 'poster' ? c.item.images?.season_primary : undefined,
-        subtitle: c.item.title,
-        // "S1 · E4" as everywhere; a special reads "Special 3".
-        detail: season !== undefined && episode !== undefined
-          ? season === 0 ? episodeCode(season, episode) : i18n.t('home:rows.episodeCode', { season, episode })
-          : i18n.t('home:rows.unplacedEpisode'),
+        ...episodeCaption(c.item),
       };
-    }
   }
 }
 
@@ -145,7 +139,7 @@ function HomeRowView({ row, withUpNext }: { row: ResolvedRow; withUpNext: boolea
   const nextUp = useQuery({ queryKey: ['next-up'], queryFn: api.nextUp, enabled: row.type === 'next-up' });
   switch (row.type) {
     case 'continue':
-      return <MediaRow title={rowTitle(row)} items={continueWatching.data ?? []} loading={continueWatching.isPending} error={continueWatching.error || remove.error} onRetry={() => { if (remove.error && remove.variables) remove.mutate(remove.variables); else void continueWatching.refetch(); }} style={row.style} seasonPosters={row.posters === 'season'} play onRemove={(i) => remove.mutate(i)} />;
+      return <MediaRow title={rowTitle(row)} items={continueWatching.data ?? []} loading={continueWatching.isPending} error={continueWatching.error || remove.error} onRetry={() => { if (remove.error && remove.variables) remove.mutate(remove.variables); else void continueWatching.refetch(); }} style={row.style} seasonPosters={row.posters === 'season'} play showEpisodeTitle onRemove={(i) => remove.mutate(i)} />;
     case 'next-up':
       return <MediaRow title={rowTitle(row)} items={nextUp.data ?? []} loading={nextUp.isPending} error={nextUp.error || remove.error} onRetry={() => { if (remove.error && remove.variables) remove.mutate(remove.variables); else void nextUp.refetch(); }} style={row.style} seasonPosters={row.posters === 'season'} play onRemove={(i) => remove.mutate(i)} />;
     case 'recent':
