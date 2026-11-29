@@ -650,7 +650,7 @@ test('episode rows: only Watched and More show, and a profile without admin righ
   expect(created.ok()).toBeTruthy();
   expect((await page.request.post('/api/auth/profile', { data: { id: (await created.json()).id } })).ok()).toBeTruthy();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/series/${show.id}`);
+  await page.goto(`/series/${show.id}/season/1`);
   const more = page.getByRole('button', { name: `More for ${episode.title}`, exact: true });
   const actions = more.locator('../..');
   await expect(more).toBeVisible();

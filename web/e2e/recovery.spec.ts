@@ -129,7 +129,7 @@ test('recovery: playlist list failure preserves the title and draft through retr
 test('recovery: episode Space and Enter activate once without nested-action playback', async ({ page, media }, info) => {
   const items = await addLibrary(page, media.shows, true);
   const show = items.find((item: { title: string }) => item.title === 'Arc Show');
-  await page.goto(`/series/${show.id}`);
+  await page.goto(`/series/${show.id}/season/1`);
   let starts = 0;
   page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/playback')) starts++; });
   const episode = page.getByRole('button', { name: /First Chapter/ }).first();
