@@ -22,7 +22,7 @@ func TestSettingsLockProcess(t *testing.T) {
 	if root == "" {
 		return
 	}
-	if err := run(root, "none", slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+	if err := run(root, "none", slog.New(slog.NewTextHandler(io.Discard, nil)), nil); err != nil {
 		os.Exit(2)
 	}
 	os.Exit(0)

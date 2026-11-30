@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -62,6 +63,7 @@ func main() {
 	legacyConfig := flag.String("config", "ams.yaml", "an old config file to import settings from, once")
 	debug := flag.Bool("debug", false, "enable debug logging")
 	resetPassword := flag.Bool("reset-password", false, "forgot the password? set a new random one, print it and exit")
+	stopOnStdinClose := flag.Bool("stop-on-stdin-close", false, "stop when the desktop launcher closes the input pipe")
 	flag.Parse()
 
 	logs.SetDetailed(*debug)
@@ -75,16 +77,26 @@ func main() {
 		}
 		return
 	}
-	if err := run(*dataDir, *legacyConfig, log); err != nil {
+	var launcherInput io.Reader
+	if *stopOnStdinClose {
+		launcherInput = os.Stdin
+	}
+	if err := run(*dataDir, *legacyConfig, log, launcherInput); err != nil {
 		log.Error("fatal", "err", err)
 		logs.Close()
 		os.Exit(1)
 	}
 }
 
-func run(dataDir, legacyConfig string, log *slog.Logger) error {
+func run(dataDir, legacyConfig string, log *slog.Logger, launcherInput io.Reader) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if launcherInput != nil {
+		go func() {
+			_, _ = io.Copy(io.Discard, launcherInput)
+			stop()
+		}()
+	}
 	return runWithStore(ctx, dataDir, legacyConfig, log, nil)
 }
 

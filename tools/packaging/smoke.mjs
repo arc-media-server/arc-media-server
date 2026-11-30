@@ -23,14 +23,14 @@ await once(listener, 'close')
 const data = await mkdtemp(resolve(tmpdir(), 'arc installer smoke '))
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('AMS_')))
 env.AMS_LISTEN = address
-const server = spawn(resolve(binary), ['-data', data, '-config', 'none'], {
+const server = spawn(resolve(binary), ['-data', data, '-config', 'none', '-stop-on-stdin-close'], {
   cwd: data,
   env,
-  stdio: 'inherit',
+  stdio: ['pipe', 'inherit', 'inherit'],
 })
 let failure
 server.on('error', error => { failure = error })
-const closed = new Promise(done => server.once('close', done))
+const closed = new Promise(done => server.once('close', (...status) => done(status)))
 
 async function request(path) {
   return fetch(`http://${address}${path}`, { signal: AbortSignal.timeout(2_000) })
@@ -63,6 +63,15 @@ try {
   assert.match(asset.headers.get('content-type') ?? '', /javascript/)
   await asset.arrayBuffer()
   console.log('Installed Arc returned a healthy status and served its embedded web app.')
+
+  server.stdin.end()
+  const timeout = setTimeout(() => server.kill(), 20_000)
+  try {
+    assert.deepEqual(await closed, [0, null], 'Arc did not exit cleanly after the launcher closed its pipe.')
+    console.log('Installed Arc shut down cleanly when the launcher closed its input pipe.')
+  } finally {
+    clearTimeout(timeout)
+  }
 } finally {
   if (server.exitCode === null) server.kill()
   try {
