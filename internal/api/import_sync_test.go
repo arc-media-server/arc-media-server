@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -90,14 +92,37 @@ func TestWatchSyncPlexReconcilesInBothDirections(t *testing.T) {
 	}
 	run := func() importSyncSummary {
 		t.Helper()
-		report, err := s.reconcileImportSync(ctx, link)
+		report, err := s.reconcileImportSync(ctx, link, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return report
 	}
-	if report := run(); report.ToArc != 1 || !report.Preview || state().Played || writes.Load() != 0 {
-		t.Fatalf("preview changed state or missed change: %+v", report)
+	var logs bytes.Buffer
+	s.log = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	s.importSync.pending = make(map[string]bool)
+	s.runImportSyncLinks(ctx, true)
+	if strings.Contains(logs.String(), "watch sync preview change") {
+		t.Fatal("scheduled preview logged a title", logs.String())
+	}
+	s.importSync.pending[link.ID] = true
+	s.runImportSyncLinks(ctx, false)
+	links, err := s.store.WatchSyncLinks(ctx)
+	if err != nil || len(links) != 1 {
+		t.Fatalf("preview link status: %+v (%v)", links, err)
+	}
+	var report importSyncSummary
+	err = json.Unmarshal([]byte(links[0].Summary), &report)
+	if err != nil || report.ToArc != 1 || !report.Preview || state().Played || writes.Load() != 0 {
+		t.Fatalf("preview changed state or missed change: %+v (%v)", report, err)
+	}
+	for _, value := range []string{"watch sync preview change", "title=Film", "match=unique", "target=arc", "watched=true"} {
+		if !strings.Contains(logs.String(), value) {
+			t.Fatalf("missing preview detail %q: %s", value, logs.String())
+		}
+	}
+	if strings.Contains(logs.String(), "fixture-plex-token") || strings.Contains(logs.String(), source.URL) {
+		t.Fatalf("preview leaked connection details: %s", logs.String())
 	}
 	baseline, err := s.store.WatchSyncBaselines(ctx, link.ID, profile.ID)
 	if err != nil || len(baseline) != 0 {
@@ -137,7 +162,7 @@ func TestWatchSyncPlexReconcilesInBothDirections(t *testing.T) {
 		t.Fatalf("outbound watch failed: %+v", report)
 	}
 	unavailable.Store(true)
-	if _, err := s.reconcileImportSync(ctx, link); err != errSyncSource || !state().Played || writes.Load() != 2 {
+	if _, err := s.reconcileImportSync(ctx, link, nil); err != errSyncSource || !state().Played || writes.Load() != 2 {
 		t.Fatalf("unavailable source changed data: %v", err)
 	}
 	unavailable.Store(false)

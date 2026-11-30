@@ -10,7 +10,7 @@ import (
 	"ams/internal/store"
 )
 
-func (s *Server) reconcileImportSync(ctx context.Context, link store.WatchSyncLink) (importSyncSummary, error) {
+func (s *Server) reconcileImportSync(ctx context.Context, link store.WatchSyncLink, trace *importSyncTrace) (importSyncSummary, error) {
 	report := importSyncSummary{Preview: !link.Enabled}
 	var conn importer.SyncConnection
 	var profiles []importSyncProfile
@@ -35,7 +35,7 @@ func (s *Server) reconcileImportSync(ctx context.Context, link store.WatchSyncLi
 			missingProfile = true
 			continue
 		}
-		if err := s.reconcileSyncProfile(ctx, source, link.ID, mapping.AccountID, u, &report); err != nil {
+		if err := s.reconcileSyncProfile(ctx, source, link.ID, mapping.AccountID, u, &report, trace); err != nil {
 			return report, err
 		}
 	}
@@ -45,7 +45,7 @@ func (s *Server) reconcileImportSync(ctx context.Context, link store.WatchSyncLi
 	return report, nil
 }
 
-func (s *Server) reconcileSyncProfile(ctx context.Context, source importer.SyncSource, linkID, remoteUser string, user *store.User, report *importSyncSummary) error {
+func (s *Server) reconcileSyncProfile(ctx context.Context, source importer.SyncSource, linkID, remoteUser string, user *store.User, report *importSyncSummary, trace *importSyncTrace) error {
 	remote, err := source.SyncTitles(ctx, remoteUser)
 	if err != nil {
 		return errSyncSource
@@ -57,7 +57,7 @@ func (s *Server) reconcileSyncProfile(ctx context.Context, source importer.SyncS
 		}
 		seen[title.ID] = true
 	}
-	local, err := s.store.WatchSyncCatalog(ctx, user.ID, userAccess(user))
+	local, err := s.store.WatchSyncCatalog(ctx, user.ID, userAccess(user), trace != nil)
 	if err != nil {
 		return err
 	}
@@ -65,7 +65,19 @@ func (s *Server) reconcileSyncProfile(ctx context.Context, source importer.SyncS
 	if err != nil {
 		return err
 	}
-	pairs := importer.MatchSyncTitles(local, remote)
+	var unmatched func(bool, int, string)
+	if trace != nil {
+		unmatched = func(fromArc bool, index int, reason string) {
+			if fromArc {
+				it := local[index]
+				trace.unmatched(ctx, user.ID, "arc", it.Title, it.Series, it.Edition, reason)
+			} else {
+				it := remote[index]
+				trace.unmatched(ctx, user.ID, trace.provider, it.Title, "", it.Edition, reason)
+			}
+		}
+	}
+	pairs := importer.MatchSyncTitles(local, remote, unmatched)
 	report.Matched += len(pairs)
 	report.UnmatchedArc += len(local) - len(pairs)
 	report.UnmatchedRemote += len(remote) - len(pairs)
@@ -103,6 +115,9 @@ func (s *Server) reconcileSyncProfile(ctx context.Context, source importer.SyncS
 		if (toArc && pair.Arc.Position > 0) || (!toArc && pair.Remote.Resume > 0) || s.syncItemPlaying(user.ID, pair.Arc.ID) {
 			report.Protected++
 			continue
+		}
+		if trace != nil {
+			trace.change(ctx, user.ID, pair, toArc)
 		}
 		if !report.Preview {
 			applied, err := s.applySyncPair(ctx, source, remoteUser, user.ID, pair, toArc)

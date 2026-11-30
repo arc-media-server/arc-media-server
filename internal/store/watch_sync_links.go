@@ -104,25 +104,39 @@ func (s *Store) SaveWatchSyncBaselines(ctx context.Context, link, profile string
 
 type WatchSyncItem struct {
 	ID       string
+	Title    string
+	Series   string
 	Ref      ImportRef
 	Edition  string
 	Played   bool
 	Position int64
 }
 
-const watchSyncCatalog = `SELECT items.id, items.kind, COALESCE(items.tmdb_id, 0),
+const watchSyncColumns = `items.id, items.kind, COALESCE(items.tmdb_id, 0),
 	COALESCE(items.tvdb_id, 0), COALESCE(items.imdb_id, ''), COALESCE(items.movie_edition, ''),
-	COALESCE(d.played, 0), COALESCE(d.position_ms, 0)
-	FROM items JOIN libraries l ON l.id = items.library_id
+	COALESCE(d.played, 0), COALESCE(d.position_ms, 0)`
+
+const watchSyncFrom = ` FROM items JOIN libraries l ON l.id = items.library_id
 	LEFT JOIN user_item_data d ON d.item_id = items.id AND d.user_id = ?
 	WHERE items.kind IN ('movie', 'episode') AND l.videos = 0 AND ` + playableSQL
 
-func scanWatchSyncItem(row interface{ Scan(...any) error }, it *WatchSyncItem) error {
-	return row.Scan(&it.ID, &it.Ref.Kind, &it.Ref.TMDB, &it.Ref.TVDB, &it.Ref.IMDB, &it.Edition, &it.Played, &it.Position)
+func scanWatchSyncItem(row interface{ Scan(...any) error }, it *WatchSyncItem, details bool) error {
+	fields := []any{&it.ID, &it.Ref.Kind, &it.Ref.TMDB, &it.Ref.TVDB, &it.Ref.IMDB, &it.Edition, &it.Played, &it.Position}
+	if details {
+		fields = append(fields, &it.Title, &it.Series)
+	}
+	return row.Scan(fields...)
 }
 
-func (s *Store) WatchSyncCatalog(ctx context.Context, profile string, access Access) ([]WatchSyncItem, error) {
-	q, args := access.Where("items", watchSyncCatalog, []any{profile})
+func (s *Store) WatchSyncCatalog(ctx context.Context, profile string, access Access, details bool) ([]WatchSyncItem, error) {
+	columns := watchSyncColumns
+	if details {
+		columns += `, items.title, COALESCE((SELECT p.title FROM items p WHERE p.id = items.parent_id), '')`
+	}
+	q, args := access.Where("items", "SELECT "+columns+watchSyncFrom, []any{profile})
+	if details {
+		q += " ORDER BY items.id"
+	}
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -131,7 +145,7 @@ func (s *Store) WatchSyncCatalog(ctx context.Context, profile string, access Acc
 	var out []WatchSyncItem
 	for rows.Next() {
 		var it WatchSyncItem
-		if err := scanWatchSyncItem(rows, &it); err != nil {
+		if err := scanWatchSyncItem(rows, &it, details); err != nil {
 			return nil, err
 		}
 		out = append(out, it)
@@ -148,9 +162,9 @@ func (s *Store) RecheckWatchSyncItem(ctx context.Context, profile string, access
 		return false, err
 	}
 	defer tx.Rollback()
-	q, args := access.Where("items", watchSyncCatalog+` AND items.id = ?`, []any{profile, before.ID})
+	q, args := access.Where("items", "SELECT "+watchSyncColumns+watchSyncFrom+` AND items.id = ?`, []any{profile, before.ID})
 	var cur WatchSyncItem
-	if err := scanWatchSyncItem(tx.QueryRowContext(ctx, q, args...), &cur); err != nil {
+	if err := scanWatchSyncItem(tx.QueryRowContext(ctx, q, args...), &cur, false); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
 		}

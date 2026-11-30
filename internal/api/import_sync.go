@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -317,12 +318,20 @@ func (s *Server) runImportSyncLinks(ctx context.Context, scheduled bool) {
 			state.mu.Unlock()
 			continue
 		}
+		requested := state.pending[link.ID]
 		delete(state.pending, link.ID)
 		job, cancel := context.WithTimeout(ctx, 4*time.Minute)
 		state.running, state.cancel = link.ID, cancel
 		state.mu.Unlock()
 
-		summary, runErr := s.reconcileImportSync(job, link)
+		var trace *importSyncTrace
+		if requested && !link.Enabled && s.log.Enabled(job, slog.LevelDebug) {
+			trace = newImportSyncTrace(s.log, link.Provider)
+		}
+		summary, runErr := s.reconcileImportSync(job, link, trace)
+		if trace != nil && job.Err() == nil {
+			trace.finish(job)
+		}
 		state.mu.Lock()
 		if errors.Is(job.Err(), context.DeadlineExceeded) {
 			summary.Error = "timeout"

@@ -23,6 +23,7 @@ type SyncConnection struct {
 
 type SyncTitle struct {
 	ID      string
+	Title   string
 	Ref     store.ImportRef
 	Edition string
 	Played  bool
@@ -92,7 +93,7 @@ func (p *Plex) SyncTitles(ctx context.Context, _ string) ([]SyncTitle, error) {
 	}
 	out := make([]SyncTitle, 0, len(p.items))
 	for id, it := range p.items {
-		out = append(out, SyncTitle{ID: id, Ref: it.ref, Edition: it.edition, Played: it.watch.Played, Resume: it.watch.PositionMS})
+		out = append(out, SyncTitle{ID: id, Title: it.title, Ref: it.ref, Edition: it.edition, Played: it.watch.Played, Resume: it.watch.PositionMS})
 	}
 	slices.SortFunc(out, func(a, b SyncTitle) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil
@@ -130,7 +131,7 @@ func (j *Jellyfin) SyncServerID(ctx context.Context) (string, error) {
 
 func jellyfinSyncTitle(it jellyfinItem) SyncTitle {
 	title, _ := it.listItem(nil)
-	return SyncTitle{ID: it.ID, Ref: title.Ref, Played: it.UserData.Played,
+	return SyncTitle{ID: it.ID, Title: title.Title, Ref: title.Ref, Played: it.UserData.Played,
 		Resume: it.UserData.PlaybackPositionTicks / 10000}
 }
 
