@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"ams/internal/mediaexec"
 	"ams/internal/store"
 )
 
@@ -65,7 +66,7 @@ func (c *Cache) Script(ctx context.Context, f *store.MediaFile, t Track) ([]byte
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "-hide_banner", "-nostdin", "-v", "error",
+	cmd := mediaexec.CommandContext(ctx, bin, "-hide_banner", "-nostdin", "-v", "error",
 		"-i", f.Path, "-map", "0:"+strconv.Itoa(t.StreamIndex), "-c:s", "copy", "-f", "ass", "pipe:1")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -163,7 +164,7 @@ func extractFonts(ctx context.Context, bin, source, dir string) ([]string, error
 			return nil, errors.New("FFprobe wasn't found, so the video's fonts can't be listed")
 		}
 	}
-	cmd := exec.CommandContext(ctx, probeBin, "-v", "error", "-select_streams", "t", "-show_entries", "stream=index,extradata_size:stream_tags=filename", "-of", "json", source)
+	cmd := mediaexec.CommandContext(ctx, probeBin, "-v", "error", "-select_streams", "t", "-show_entries", "stream=index,extradata_size:stream_tags=filename", "-of", "json", source)
 	data, err := cmd.Output()
 	if err != nil {
 		return nil, errors.New("couldn't list the video's fonts")
@@ -198,7 +199,7 @@ func extractFonts(ctx context.Context, bin, source, dir string) ([]string, error
 	args = append(args, "-i", source)
 	// Input-only FFmpeg exits nonzero after dumping attachments because there is no media output.
 	// Verify expected files above; cancellation is never cached as success.
-	_ = exec.CommandContext(ctx, resolved, args...).Run()
+	_ = mediaexec.CommandContext(ctx, resolved, args...).Run()
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}

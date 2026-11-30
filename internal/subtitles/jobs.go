@@ -10,7 +10,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -18,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"ams/internal/mediaexec"
 	"ams/internal/store"
 )
 
@@ -290,7 +290,7 @@ func (c *Cache) extractBatch(ctx context.Context, src string, tracks []Track) (m
 		paths[i] = filepath.Join(dir, strconv.Itoa(i)+".vtt")
 		args = append(args, "-map", "0:"+strconv.Itoa(tr.StreamIndex), "-c:s", "webvtt", "-fs", strconv.Itoa(maxCueBytes+1), "-f", "webvtt", paths[i])
 	}
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := mediaexec.CommandContext(ctx, bin, args...)
 	cmd.Stderr = io.Discard
 	if err := cmd.Run(); err != nil {
 		return nil, err

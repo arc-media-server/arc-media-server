@@ -5,10 +5,10 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os/exec"
 	"strconv"
 	"strings"
 
+	"ams/internal/mediaexec"
 	"ams/internal/store"
 )
 
@@ -34,7 +34,7 @@ func detectCredits(ctx context.Context, ffmpeg, path string, durationMS int64) (
 	}
 	look := min(int64(creditsLookSec), durationMS/1000/4)
 	from := durationMS/1000 - look
-	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-nostats", "-loglevel", "error",
+	cmd := mediaexec.CommandContext(ctx, ffmpeg, "-hide_banner", "-nostats", "-loglevel", "error",
 		// Keyframes only (every few seconds in films) keeps this quick even for 4K.
 		"-skip_frame", "nokey", "-ss", strconv.FormatInt(from, 10), "-i", path, "-map", "0:v:0", "-an", "-sn",
 		"-vf", "fps=1,scale=160:-2,signalstats,metadata=mode=print:file=-", "-f", "null", "-")

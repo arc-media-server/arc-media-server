@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 	"unicode"
+
+	"ams/internal/mediaexec"
 )
 
 // Adapter identity is cosmetic. Missing metadata never changes encode admission, ordering or
@@ -93,7 +94,7 @@ func systemGPUDeviceNames(ctx context.Context, devices []HardwareDevice, nodes [
 func gpuInventoryCommand(ctx context.Context, bin string, args ...string) []byte {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := mediaexec.CommandContext(ctx, bin, args...)
 	cmd.WaitDelay = 250 * time.Millisecond
 	out := &probeOutput{}
 	cmd.Stdout, cmd.Stderr = out, out

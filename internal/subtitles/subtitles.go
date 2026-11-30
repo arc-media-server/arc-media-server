@@ -6,6 +6,7 @@ package subtitles
 
 import (
 	"ams/internal/filecache"
+	"ams/internal/mediaexec"
 	"bufio"
 	"bytes"
 	"context"
@@ -15,7 +16,6 @@ import (
 	"fmt"
 	"html"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -157,7 +157,7 @@ func (c *Cache) extract(ctx context.Context, src string, t Track) ([]Cue, error)
 		args = append(args, "-i", src, "-map", "0:"+strconv.Itoa(t.StreamIndex))
 	}
 	args = append(args, "-c:s", "webvtt", "-f", "webvtt", "pipe:1")
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := mediaexec.CommandContext(ctx, bin, args...)
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}

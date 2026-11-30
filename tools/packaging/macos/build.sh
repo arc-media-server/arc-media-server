@@ -24,9 +24,18 @@ for arch in amd64 arm64; do
 done
 lipo -create "$scratch/ams-amd64" "$scratch/ams-arm64" -output "$app/Contents/MacOS/ams"
 lipo "$app/Contents/MacOS/ams" -verify_arch x86_64 arm64
-clang -arch x86_64 -arch arm64 -mmacosx-version-min=12.0 -framework Foundation \
+clang -arch x86_64 -arch arm64 -mmacosx-version-min=12.0 -fobjc-arc -framework AppKit \
     tools/packaging/macos/launch.m -o "$app/Contents/MacOS/launch"
-install -m 755 'tools/packaging/macos/Start Arc.command' "$app/Contents/Resources/Start Arc.command"
+lipo "$app/Contents/MacOS/launch" -verify_arch x86_64 arm64
+iconset="$scratch/Arc.iconset"
+mkdir "$iconset"
+for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" web/public/icon-512.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    sips -z "$((2 * size))" "$((2 * size))" web/public/icon-512.png \
+        --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o "$app/Contents/Resources/Arc.icns"
+cp tools/packaging/macos/ArcMenu.png "$app/Contents/Resources/"
 cp tools/packaging/macos/Info.plist "$app/Contents/"
 plutil -replace CFBundleShortVersionString -string "${version%-dev}" "$app/Contents/Info.plist"
 cp LICENSE "$app/Contents/Resources/"

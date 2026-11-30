@@ -8,6 +8,8 @@
     <string>Arc Media Server</string>
     <key>CFBundleExecutable</key>
     <string>launch</string>
+    <key>CFBundleIconFile</key>
+    <string>Arc.icns</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

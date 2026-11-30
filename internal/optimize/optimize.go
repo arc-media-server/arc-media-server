@@ -6,6 +6,7 @@ package optimize
 
 import (
 	"ams/internal/events"
+	"ams/internal/mediaexec"
 	"bufio"
 	"context"
 	"errors"
@@ -13,7 +14,6 @@ import (
 	"log/slog"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -301,7 +301,7 @@ func (m *Manager) convert(ctx context.Context, o *store.Optimized, task *activit
 	args = append(args, "-vf", strings.Join(filters, ",")+",format=yuv420p", "-c:v", "libx264", "-preset", "faster", "-crf", "21",
 		"-maxrate", fmt.Sprintf("%dk", kbps), "-bufsize", fmt.Sprintf("%dk", kbps*2), "-profile:v", "high",
 		"-c:a", "aac", "-ac", "2", "-b:a", "160k", "-movflags", "+faststart", "-f", "mp4", tmp)
-	cmd := exec.CommandContext(cctx, ffmpeg, args...)
+	cmd := mediaexec.CommandContext(cctx, ffmpeg, args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fail(err)

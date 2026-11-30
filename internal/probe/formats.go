@@ -5,9 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os/exec"
 	"strconv"
 	"time"
+
+	"ams/internal/mediaexec"
 )
 
 // These are structured FFprobe values, never filename/track-title guesses.
@@ -94,7 +95,7 @@ func (p *Prober) enrichFrames(ctx context.Context, path string, streams []Stream
 			}
 			args = append(args, "-select_streams", strconv.Itoa(s.Index), "-read_intervals", "%+#64", "-show_frames",
 				"-show_entries", "frame=stream_index:frame_side_data=side_data_type", "-of", "json", path)
-			cmd := exec.CommandContext(sampleCtx, p.Bin(), args...)
+			cmd := mediaexec.CommandContext(sampleCtx, p.Bin(), args...)
 			cmd.Stdout = out
 			cmd.Stderr = &limitedOutput{remaining: 64 << 10}
 			err = cmd.Run()
@@ -141,7 +142,7 @@ func (p *Prober) EnrichFormats(ctx context.Context, path string, streams []Strea
 	defer cancel()
 	out := &limitedOutput{remaining: 2 << 20}
 	stderr := &limitedOutput{remaining: 64 << 10}
-	cmd := exec.CommandContext(budget, p.Bin(), "-v", "error", "-probesize", "5000000", "-analyzeduration", "2000000",
+	cmd := mediaexec.CommandContext(budget, p.Bin(), "-v", "error", "-probesize", "5000000", "-analyzeduration", "2000000",
 		"-show_streams", "-show_entries", "stream=index,codec_type,codec_name,profile,channel_layout,width,height,sample_aspect_ratio,display_aspect_ratio:stream_side_data=side_data_type,dv_profile,rpu_present_flag,dv_bl_signal_compatibility_id", "-of", "json", path)
 	cmd.Stdout = out
 	cmd.Stderr = stderr

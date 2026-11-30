@@ -6,7 +6,25 @@ $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
 $revision = git rev-parse HEAD
 $version = $env:ARC_VERSION ?? '0.1.0-dev'
-go build -trimpath -ldflags "-X main.revision=$revision -X main.version=$version" -o bin/ams.exe ./cmd/ams
+$framework = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
+$bin = (New-Item -ItemType Directory -Force bin).FullName
+$icon = Join-Path $PSScriptRoot 'arc.ico'
+$launcherOutput = Join-Path $bin 'Arc Media Server.exe'
+$compilerFlags = @(
+    '/nologo', '/target:winexe', '/platform:x64', '/optimize+',
+    '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
+    "/win32icon:$icon", "/out:$launcherOutput"
+)
+& (Join-Path $framework 'csc.exe') @compilerFlags (Join-Path $PSScriptRoot 'Launcher.cs')
+
+$resource = Join-Path $PWD 'cmd/ams/arc_windows_amd64.syso'
+try {
+    # rsrc emits an icon resource object that the Go PE linker can consume directly.
+    go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico $icon -o $resource
+    go build -trimpath -ldflags "-X main.revision=$revision -X main.version=$version" -o bin/ams.exe ./cmd/ams
+} finally {
+    Remove-Item -LiteralPath $resource -ErrorAction SilentlyContinue
+}
 
 $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
 if (!(Test-Path $compiler)) {
@@ -24,6 +42,10 @@ try {
     ) -Wait -PassThru
     if ($result.ExitCode -ne 0) {
         throw "Arc installer failed with exit code $($result.ExitCode)."
+    }
+    $launcher = Join-Path $install 'Arc Media Server.exe'
+    if (!(Test-Path -LiteralPath $launcher)) {
+        throw 'The installed tray launcher is missing.'
     }
     node tools/packaging/smoke.mjs (Join-Path $install 'ams.exe')
 } finally {

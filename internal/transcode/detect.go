@@ -5,11 +5,12 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"ams/internal/mediaexec"
 )
 
 var hwEncoders = []struct{ name, label string }{
@@ -324,7 +325,7 @@ func (b *probeOutput) Write(p []byte) (int, error) {
 	return n, nil
 }
 func runHardwareProbe(ctx context.Context, bin string, args []string, driver string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := mediaexec.CommandContext(ctx, bin, args...)
 	if driver != "" {
 		cmd.Env = withVADriver(os.Environ(), driver)
 	}
