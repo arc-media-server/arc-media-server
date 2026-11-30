@@ -110,6 +110,11 @@ func queryParameter(handler, name string) (map[string]any, error) {
 		flag("Reverse the selected non-shuffle sort; only the string 1 enables this flag.", false)
 	case "letters":
 		flag("Include the filtered jump-to-letter counts; only 1 enables it.", false)
+	case "history":
+		if handler != "getActivity" {
+			return nil, fmt.Errorf("document query parameter history on %s", handler)
+		}
+		flag("Include the most recent show and season metadata milestones since the server started.", false)
 	case "deep":
 		flag("Allow expensive cross-provider episode mapping on explicit series refresh; only 1 enables it.", false)
 	case "safe":

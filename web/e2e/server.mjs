@@ -25,6 +25,7 @@ let metadataGate = Promise.resolve();
 let releaseEpisodes;
 let episodesGate = Promise.resolve();
 let failing = '';
+let holdTMDBOnly = false;
 function holdEpisodes(hold) {
   if (hold && !releaseEpisodes) episodesGate = new Promise(resolve => { releaseEpisodes = resolve; });
   if (!hold) { releaseEpisodes?.(); releaseEpisodes = undefined; episodesGate = Promise.resolve(); }
@@ -182,7 +183,7 @@ const server = createServer(async (req, res) => {
       return json(200, { path: folder });
     }
     if (url.pathname === '/metadata-hold' && req.method === 'POST') { holdMetadata(url.searchParams.get('hold') === '1'); return json(200, { held: !!releaseMetadata }); }
-    if (url.pathname === '/metadata-hold-episodes' && req.method === 'POST') { holdEpisodes(url.searchParams.get('hold') === '1'); return json(200, { held: !!releaseEpisodes }); }
+    if (url.pathname === '/metadata-hold-episodes' && req.method === 'POST') { holdTMDBOnly = url.searchParams.get('provider') === 'tmdb'; holdEpisodes(url.searchParams.get('hold') === '1'); return json(200, { held: !!releaseEpisodes }); }
     if (url.pathname === '/metadata-fail' && req.method === 'POST') {
       const part = url.searchParams.get('part') ?? '';
       if (!['', 'episodes', 'summary'].includes(part)) return json(400, { error: 'Invalid fixture part' });
@@ -216,7 +217,7 @@ const server = createServer(async (req, res) => {
     const body = metadata(url);
     if (body) await metadataGate;
     const part = body ? metadataPart(url) : '';
-    if (part === 'episodes') await episodesGate;
+    if (part === 'episodes' && (!holdTMDBOnly || url.pathname.startsWith('/tmdb/'))) await episodesGate;
     if (part && part === failing) return json(400, { error: `Fixture ${part} failure` });
     if (body && metadataDelayMS) await new Promise(resolve => setTimeout(resolve, metadataDelayMS));
     json(body ? 200 : 404, body ?? { error: `No test fixture for ${url.pathname}` });

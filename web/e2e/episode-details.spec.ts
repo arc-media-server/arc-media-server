@@ -127,6 +127,55 @@ test('metadata info shows and copies stored IDs with admin access and a manual f
   await expect(page.getByRole('menuitem', { name: 'Metadata info…', exact: true })).toHaveCount(0);
 });
 
+test('show refresh displays poster progress and adds timestamped Activity history', async ({ page, media }) => {
+  const { series } = await importShow(page, media.specials);
+  const path = `/series/${series.id}`;
+  const gate = (hold: boolean) => fetch(`http://127.0.0.1:18200/metadata-hold-episodes?hold=${Number(hold)}&provider=tmdb`, { method: 'POST' });
+  const history = async () => (await (await page.request.get('/api/activity?history=1')).json()).metadata_history;
+  const previous = (await history())[0].id;
+
+  await page.goto(path);
+  await expect(page.getByRole('link', { name: /^Season 1/ })).toBeVisible();
+  await gate(true);
+  try {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Refresh metadata', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Updating metadata for Fixture Show' })).toBeVisible();
+    const season = page.getByRole('link', { name: /^Season 1/ });
+    await expect(season.getByText('Updating metadata', { exact: true })).toBeVisible();
+    await expect(page.getByText('Updating metadata', { exact: true }).first()).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole('status').filter({ hasText: 'Updating metadata for Fixture Show' })).toBeVisible();
+    await expect(season.getByText('Updating metadata', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 720 });
+  } finally {
+    await gate(false);
+  }
+  await expect(page.getByText('Updating metadata', { exact: true })).toHaveCount(0);
+  await expect.poll(async () => (await history()).filter((entry: { id: number }) => entry.id > previous).length).toBe(4);
+  const milestones: { id: number; outcome: string; season?: number }[] = (await history()).filter((entry: { id: number }) => entry.id > previous);
+  expect(milestones[0]).toMatchObject({ outcome: 'finished' });
+  expect(milestones[0].season).toBeUndefined();
+  expect(milestones.slice(1, 3).map(entry => entry.season).sort()).toEqual([0, 1]);
+  expect(milestones[3]).toMatchObject({ outcome: 'started' });
+
+  await page.getByRole('button', { name: /^Activity/ }).click();
+  await page.getByRole('link', { name: 'Activity history', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Activity history' })).toBeVisible();
+  const timeline = page.getByRole('region', { name: 'Metadata updates' });
+  await expect(timeline.getByRole('listitem').first()).toContainText('Updated metadata for Fixture Show');
+  await expect(timeline.getByRole('listitem').first().getByRole('link')).toHaveAttribute('href', path);
+  await expect(timeline.getByRole('listitem').first().locator('time')).toHaveAttribute('datetime', /^\d{4}-/);
+  await expect(timeline.getByRole('listitem').filter({ hasText: /Saved episode metadata for Fixture Show \(2020\) · Season 1/ }).first()).toBeVisible();
+
+  const viewer = await (await page.request.post('/api/profiles', { data: { name: 'Viewer' } })).json();
+  expect((await page.request.post('/api/auth/profile', { data: { id: viewer.id } })).ok()).toBeTruthy();
+  expect((await page.request.get('/api/activity?history=1')).status()).toBe(403);
+  await page.goto('/activity');
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
 test('metadata ordering: staged file order, Retry, scoped refresh and independent display on phone', async ({page,media},info)=>{
   const {series,episodes}=await importShow(page,media.specials);
   const initialOrders: OrderingsResponse = await (await page.request.get(`/api/series/${series.id}/orderings`)).json();

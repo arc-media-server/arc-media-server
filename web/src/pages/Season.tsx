@@ -7,6 +7,7 @@ import { nextToPlay } from '@/lib/next-episode';
 import { cn } from '@/lib/utils';
 import { episodeQueue, shuffled } from '@/lib/shuffle';
 import { useIsAdmin } from '@/lib/auth';
+import { MetadataRefreshOverlay, MetadataRefreshStatus, useMetadataRefresh } from '@/components/MetadataRefresh';
 import { Badge, TitleHero, Synopsis, MetaLine } from '@/components/Hero';
 import { detailParts } from '@/components/Credits';
 import { useThemeMusic } from '@/components/ThemeMusic';
@@ -31,6 +32,7 @@ export function SeasonPage() {
   const play = usePlayer();
   const data = seasons.data;
   const series = data?.series;
+  const metadata = useMetadataRefresh(id, data?.ordering?.source);
   useThemeMusic(series?.theme_url);
 
   if (seasons.error) return <ErrorState error={seasons.error} />;
@@ -40,6 +42,7 @@ export function SeasonPage() {
   const current = unplaced ? undefined : data.seasons.find((s) => String(s.season_number) === param);
   if (unplaced ? data.unplaced.length === 0 : !current) return <Navigate to={`/series/${series.id}`} replace />;
 
+  const refreshing = current !== undefined && metadata.seasons.has(current.season_number);
   const episodes = unplaced ? data.unplaced : current!.episodes;
   const name = unplaced ? t('titles:series.notInOrder') : current!.name;
   const available = episodes.filter((e) => e.available);
@@ -54,11 +57,12 @@ export function SeasonPage() {
 
   return (
     <Page className="pb-20">
-      <TitleHero item={series} poster={{ src: current?.poster, alt: name }}>
+      <TitleHero item={series} poster={{ src: current?.poster, alt: name }} posterOverlay={refreshing && <MetadataRefreshOverlay />}>
         <Link to={`/series/${series.id}`} className="text-base font-semibold text-muted transition-colors hover:text-foreground">
           {series.title}
         </Link>
         <h1 className="mt-1 break-words text-3xl font-bold leading-[1.05] sm:text-4xl xl:text-5xl">{name}</h1>
+        {metadata.active && <MetadataRefreshStatus title={series.title} season={refreshing ? name : undefined} />}
         <div className="mt-4">
           <MetaLine parts={[year, t('titles:series.episodes', { count: available.length }), contentRating && <Badge>{contentRating}</Badge>]} />
         </div>

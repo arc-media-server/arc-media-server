@@ -58,7 +58,7 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/api/activity` | admin | Lists what the server is doing now, and what it finished recently (newest first). |
+| GET | `/api/activity` | admin | Lists what the server is doing now, and what it finished recently (newest first). history=1 also returns the latest metadata milestones. |
 | POST | `/api/activity/{id}/stop` | admin | Requests a stop for that cancellable task. |
 
 ### auth

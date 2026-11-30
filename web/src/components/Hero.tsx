@@ -56,21 +56,24 @@ export function TitleHeading({ item, detail = false }: { item: Item; detail?: bo
 }
 
 /** Shared title-page proportions; home videos retain their landscape artwork. */
-export function TitleHero({ item, landscape = false, poster, children }: {
+export function TitleHero({ item, landscape = false, poster, posterOverlay, children }: {
   item: Item;
   landscape?: boolean;
   /** Artwork in the poster's place (a season's poster on its page), instead of the item's own. */
   poster?: { src?: string; alt: string };
+  posterOverlay?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <Hero backdrop={backdropUrl(item)}>
       <div className={cn('grid items-start gap-8 px-6 pt-24 md:px-10 md:pt-40 lg:pt-56 xl:gap-10', landscape ? 'lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[384px_minmax(0,1fr)]' : 'lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[256px_minmax(0,1fr)]')}>
-        <Artwork
-          src={poster ? (poster.src ?? posterUrl(item)) : posterUrl(item)} alt={poster?.alt ?? item.title} fallbackTitle={poster?.alt ?? item.title}
-          icon={item.kind === 'series' ? 'tv' : 'film'} eager kind={landscape ? 'still' : 'poster'}
-          className="hidden w-full rounded-2xl shadow-2xl shadow-black/40 ring-1 ring-white/10 lg:block"
-        />
+        <div className="relative hidden overflow-hidden rounded-2xl shadow-2xl shadow-black/40 ring-1 ring-white/10 lg:block">
+          <Artwork
+            src={poster ? (poster.src ?? posterUrl(item)) : posterUrl(item)} alt={poster?.alt ?? item.title} fallbackTitle={poster?.alt ?? item.title}
+            icon={item.kind === 'series' ? 'tv' : 'film'} eager kind={landscape ? 'still' : 'poster'}
+          />
+          {posterOverlay}
+        </div>
         <div className="min-w-0 w-full max-w-6xl">{children}</div>
       </div>
     </Hero>

@@ -45,6 +45,15 @@ DELETE /webhooks/{id}
 DELETE /webhooks/{id} 204
 GET /activity
 GET /activity 200
+GET /activity 200 .metadata_history array
+GET /activity 200 .metadata_history[] object
+GET /activity 200 .metadata_history[].at string
+GET /activity 200 .metadata_history[].id integer
+GET /activity 200 .metadata_history[].order string
+GET /activity 200 .metadata_history[].outcome string
+GET /activity 200 .metadata_history[].season integer
+GET /activity 200 .metadata_history[].series_id string
+GET /activity 200 .metadata_history[].title string
 GET /activity 200 .recent array
 GET /activity 200 .recent[] object
 GET /activity 200 .recent[].can_stop boolean
@@ -53,6 +62,11 @@ GET /activity 200 .recent[].current[] object
 GET /activity 200 .recent[].current[].detail string
 GET /activity 200 .recent[].current[].done integer
 GET /activity 200 .recent[].current[].id integer
+GET /activity 200 .recent[].current[].metadata object
+GET /activity 200 .recent[].current[].metadata.order string
+GET /activity 200 .recent[].current[].metadata.seasons array
+GET /activity 200 .recent[].current[].metadata.seasons[] integer
+GET /activity 200 .recent[].current[].metadata.series_id string
 GET /activity 200 .recent[].current[].stage string
 GET /activity 200 .recent[].current[].subject string
 GET /activity 200 .recent[].current[].total integer
@@ -75,6 +89,11 @@ GET /activity 200 .running[].current[] object
 GET /activity 200 .running[].current[].detail string
 GET /activity 200 .running[].current[].done integer
 GET /activity 200 .running[].current[].id integer
+GET /activity 200 .running[].current[].metadata object
+GET /activity 200 .running[].current[].metadata.order string
+GET /activity 200 .running[].current[].metadata.seasons array
+GET /activity 200 .running[].current[].metadata.seasons[] integer
+GET /activity 200 .running[].current[].metadata.series_id string
 GET /activity 200 .running[].current[].stage string
 GET /activity 200 .running[].current[].subject string
 GET /activity 200 .running[].current[].total integer

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Popover } from 'radix-ui';
 import { Link } from 'react-router';
-import { AlertCircle, Check, LayoutDashboard, Loader2, X, Zap } from 'lucide-react';
+import { AlertCircle, Check, History, LayoutDashboard, Loader2, X, Zap } from 'lucide-react';
 import { api, type ActivityOperation, type ActivityTask } from '@/lib/api';
 import { useIsAdmin } from '@/lib/auth';
 import { cn } from '@/lib/utils';
@@ -13,14 +13,14 @@ import { Button } from '@/components/ui/button';
 import { ErrorNotice } from '@/components/Page';
 
 /** What the server is doing (admins only), checked often while something runs or the list is open. */
-export function useActivity(watching = false) {
+export function useActivity(watching = false, fast = false) {
   const admin = useIsAdmin();
   const qc = useQueryClient();
   const query = useQuery({
     queryKey: ['activity'],
-    queryFn: api.activity,
+    queryFn: () => api.activity(),
     enabled: admin,
-    refetchInterval: (q) => (watching || q.state.data?.running.length ? 2000 : 10000),
+    refetchInterval: (q) => (fast ? 650 : watching || q.state.data?.running.length ? 2000 : 10000),
   });
   // When a task finishes, what it changed (new titles, details) should show up.
   const running = query.data?.running.length ?? 0;
@@ -84,6 +84,10 @@ export function ActivityButton({ className }: { className?: string }) {
           <Popover.Close asChild>
             <Link to="/dashboard" className="flex min-h-11 items-center gap-2 border-b border-border px-4 py-3 text-sm font-medium text-accent hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
               <LayoutDashboard className="size-4" />{' '}{t('activity.viewDashboard')}</Link>
+          </Popover.Close>
+          <Popover.Close asChild>
+            <Link to="/activity" className="flex min-h-11 items-center gap-2 border-b border-border px-4 py-3 text-sm font-medium text-accent hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+              <History className="size-4" />{t('activity.history')}</Link>
           </Popover.Close>
           <div className="max-h-[min(70vh,520px)] overflow-y-auto p-4">
             <h2 className="mb-3 text-sm font-semibold">{t('activity.label')}</h2>
@@ -151,7 +155,8 @@ function SimpleTask({ task }: { task: ActivityTask }) {
   const first = task.current?.[0]?.subject;
   const more = (task.current?.length ?? 0) - 1;
   const steps = task.kind === 'scan' && !stopping ? scanSteps(task) : [];
-  const line = stopping ? t('actions.stopping') : first ? (more > 0 ? t('activity.moreSubjects', { subject: first, count: more }) : first) : task.total ? i18n.t('common:activity.progress', { done: task.done ?? 0, total: task.total }) : '';
+  const metadata = task.current?.filter(operation => operation.metadata) ?? [];
+  const line = stopping ? t('actions.stopping') : metadata.length ? metadataLabel(metadata[0]) : first ? (more > 0 ? t('activity.moreSubjects', { subject: first, count: more }) : first) : task.total ? i18n.t('common:activity.progress', { done: task.done ?? 0, total: task.total }) : '';
   return (
     <li>
       <div className="flex items-center gap-2 text-sm">
@@ -199,7 +204,8 @@ function scanSteps(task: ActivityTask): [string, string][] {
     const found = /(\d+) files/.exec(task.detail ?? '')?.[1];
     steps.push([i18n.t('common:activity.scanning'), file ? file.replace(/\.[^.]+$/, '') : found ? i18n.t('common:activity.filesFound', { count: Number(found) }) : '']);
   }
-  const title = on(/^(Matching|Fetching|Saving|Linking|Checking episode|Mapping)/);
+  const titleWork = ops.find(o => /^(Matching|Fetching|Saving|Linking|Checking episode|Mapping)/.test(o.stage));
+  const title = titleWork?.metadata ? metadataLabel(titleWork) : titleWork?.subject;
   if (title) steps.push([i18n.t('common:activity.matching'), title]);
   else if (/^(Matching|Getting show details|Updating|Loading alternate episode orders)/.test(phase)) steps.push([i18n.t('common:activity.matching'), count]);
   const reading = on(/^Inspecting/);
@@ -299,13 +305,25 @@ function RunningTask({ task }: { task: ActivityTask }) {
 function CurrentOperation({ work }: { work: ActivityOperation }) {
   const { t } = useTranslation('common');
   return <div className="min-w-0 text-xs">
-    <p className="break-words font-medium">{work.stage} · {work.subject}</p>
+    <p className="break-words font-medium">{work.metadata ? metadataLabel(work) : `${work.stage} · ${work.subject}`}</p>
     {!!work.total && <p className="mt-0.5 text-subtle">{t('activity.progress', { done: work.done ?? 0, total: work.total })}</p>}
     {work.detail && <details className="mt-0.5">
       <summary className="cursor-pointer py-0.5 text-subtle">{t('activity.details')}</summary>
       <p className="break-words py-1 text-muted">{work.detail}</p>
     </details>}
   </div>;
+}
+
+export function metadataSeasonName(season: number) {
+  return season === 0 ? i18n.t('common:activity.metadataSpecials') : i18n.t('common:activity.metadataSeason', { number: season });
+}
+
+function metadataLabel(work: ActivityOperation) {
+  const seasons = work.metadata?.seasons ?? [];
+  if (seasons.length === 0) return i18n.t('common:activity.updatingTitle', { title: work.subject });
+  const names = seasons.slice(0, 2).map(metadataSeasonName).join(' · ');
+  const label = seasons.length > 2 ? i18n.t('common:activity.moreSubjects', { subject: names, count: seasons.length - 2 }) : names;
+  return i18n.t('common:activity.updatingSeason', { title: work.subject, season: label });
 }
 
 /** "just now", "4 min ago", "2 h ago". */

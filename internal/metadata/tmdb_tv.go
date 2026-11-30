@@ -282,8 +282,15 @@ func (c *TMDB) TV(ctx context.Context, id int64) (*Series, []Ordering, error) {
 		nums = append(nums, season.SeasonNumber)
 		aired.Seasons[season.SeasonNumber] = season.Name
 	}
+	report, _ := ctx.Value(seasonProgressKey{}).(func(string, []int))
+	if report != nil {
+		defer report(aired.Source, nil)
+	}
 	for start := 0; start < len(nums); start += 20 {
 		batch := nums[start:min(start+20, len(nums))]
+		if report != nil {
+			report(aired.Source, batch)
+		}
 		var parts []string
 		for _, n := range batch {
 			parts = append(parts, "season/"+strconv.Itoa(n))

@@ -30,6 +30,7 @@ import { StarRating, WatchlistButton } from '@/components/Rating';
 import { SimilarRow } from '@/components/Similar';
 import { episodeCode, ProgressBar, progressOf } from '@/components/WatchState';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { MetadataRefreshOverlay, MetadataRefreshStatus, useMetadataRefresh } from '@/components/MetadataRefresh';
 import { PosterCard } from '@/components/PosterCard';
 import { RowShell } from '@/components/RowShell';
 import { cardClass } from '@/components/MediaRow';
@@ -67,6 +68,7 @@ export function SeriesPage() {
 
   const refresh = useMutation({
     mutationFn: () => api.refreshSeries(id!),
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ['activity'] }); },
     onSuccess: (data) => {
       qc.setQueryData(['orderings', id], data);
       return qc.invalidateQueries({ queryKey: ['seasons', id] });
@@ -75,6 +77,7 @@ export function SeriesPage() {
 
   const data = seasons.data;
   const series = data?.series;
+  const metadata = useMetadataRefresh(id, data?.ordering?.source, refresh.isPending);
   const analysis = useAnalyzeItem(series);
   const { open: openDialog, dialogs } = useItemDialogs(series);
   const admin = useIsAdmin();
@@ -87,11 +90,14 @@ export function SeriesPage() {
   const available = data.seasons.reduce((n, s) => n + s.episodes.filter((e) => e.available).length, 0);
   const upNext = nextToPlay(data.seasons.flatMap((s) => s.episodes));
   const details = detailParts(series);
+  const refreshingSeasons = data.seasons.filter(season => metadata.seasons.has(season.season_number));
+  const updatingSeason = refreshingSeasons.length === 1 ? refreshingSeasons[0].name : undefined;
 
   return (
     <Page className="pb-20">
-      <TitleHero item={series}>
+      <TitleHero item={series} posterOverlay={metadata.active && <MetadataRefreshOverlay />}>
         <TitleHeading item={series} detail />
+        {metadata.active && <MetadataRefreshStatus title={series.title} season={updatingSeason} />}
         <div className="mt-4">
           <MetaLine
             parts={[
@@ -143,7 +149,7 @@ export function SeriesPage() {
         {analysis.notice}
         <ErrorNotice error={orderings.error} onRetry={() => void orderings.refetch()} />
       </div>
-      <SeasonsRow data={data} />
+      <SeasonsRow data={data} refreshing={metadata.seasons} />
       <CastRow credits={series.credits} />
       <CollectionRows item={series} />
       <SimilarRow item={series} />
@@ -159,7 +165,7 @@ export function SeriesPage() {
  * The show's seasons as posters (as Plex), each opening its own page with its overview and
  * episodes. Episodes the show's order doesn't place get a card of their own, so nothing goes missing.
  */
-function SeasonsRow({ data }: { data: SeasonsResponse }) {
+function SeasonsRow({ data, refreshing }: { data: SeasonsResponse; refreshing: Set<number> }) {
   const { t } = useTranslation('titles');
   const series = data.series;
   return (
@@ -174,6 +180,7 @@ function SeasonsRow({ data }: { data: SeasonsResponse }) {
             className={cardClass('poster')}
             overrides={{
               image: season.poster,
+              posterOverlay: refreshing.has(season.season_number) && <MetadataRefreshOverlay />,
               title: season.name,
               subtitle: available.length === season.episodes.length
                 ? t('titles:series.availableEpisodes', { count: available.length })

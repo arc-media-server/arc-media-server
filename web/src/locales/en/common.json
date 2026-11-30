@@ -20,6 +20,22 @@
     "remove": "Remove"
   },
   "activity": {
+    "history": "Activity history",
+    "metadataHistory": "Metadata updates",
+    "noMetadataHistory": "No show metadata updates recorded since the server started.",
+    "updatingMetadata": "Updating metadata",
+    "updatingTitle": "Updating metadata for {{title}}",
+    "updatingSeason": "Updating metadata for {{title}} · {{season}}",
+    "metadataSeason": "Season {{number}}",
+    "metadataSpecials": "Specials",
+    "historyOutcome": {
+      "started": "Started updating metadata for <titleLink>{{title}}</titleLink>",
+      "finished": "Updated metadata for <titleLink>{{title}}</titleLink>",
+      "finishedSeason": "Saved episode metadata for <titleLink>{{title}}</titleLink> · {{season}}",
+      "failed": "Metadata update failed for <titleLink>{{title}}</titleLink>",
+      "stopped": "Metadata update stopped for <titleLink>{{title}}</titleLink>",
+      "unmatched": "No metadata match found for <titleLink>{{title}}</titleLink>"
+    },
     "analysing": "Analysing",
     "details": "Details",
     "elapsed": "{{since}} · took {{duration}}",

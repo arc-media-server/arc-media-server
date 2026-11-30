@@ -439,6 +439,17 @@ export interface ActivityOperation {
   detail?: string;
   done?: number;
   total?: number;
+  metadata?: { series_id: string; order?: string; seasons?: number[] };
+}
+
+export interface MetadataEvent {
+  id: number;
+  series_id: string;
+  title: string;
+  order?: string;
+  season?: number;
+  outcome: 'started' | 'finished' | 'failed' | 'stopped' | 'unmatched';
+  at: string;
 }
 
 /** An address Arc posts events to. */
@@ -1323,7 +1334,7 @@ export const api = {
   runMaintenance: (kind: string) => request<{ queued: boolean }>('POST', '/api/maintenance/' + kind + '/run'),
   /** The server's name and version (anyone may ask). */
   serverInfo: () => request<{ name: string; version: string; api_version: number }>('GET', '/api/health'),
-  activity: () => request<{ running: ActivityTask[]; recent: ActivityTask[]; scheduled?: ScheduledTask[] }>('GET', '/api/activity'),
+  activity: (history = false) => request<{ running: ActivityTask[]; recent: ActivityTask[]; scheduled?: ScheduledTask[]; metadata_history?: MetadataEvent[] }>('GET', history ? '/api/activity?history=1' : '/api/activity'),
   stopPlaying: (id: string, message: string) => request<void>('POST', `/api/playing/${id}/stop`, { message }),
   playbackOptions: (itemId: string, body: { caps: PlayerCaps; file_id?: number; edition?: string }) =>
     request<PlaybackOptions>('POST', `/api/items/${itemId}/playback-options`, body),
