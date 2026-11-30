@@ -15,12 +15,13 @@ RUN mkdir -p ../internal/webui && npm run build
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS server
 ARG TARGETOS TARGETARCH
 ARG GIT_REVISION=unknown
+ARG ARC_VERSION=0.1.0-dev
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/internal/webui/dist ./internal/webui/dist
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.revision=$GIT_REVISION" -o /out/ams ./cmd/ams \
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.revision=$GIT_REVISION -X main.version=$ARC_VERSION" -o /out/ams ./cmd/ams \
  && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/arc-postgres-recovery ./tools/postgres-recovery
 
 # Debian trixie (13). (Its own FFmpeg 7.1 kept Dolby Vision when packaging HLS where bookworm's 5.1

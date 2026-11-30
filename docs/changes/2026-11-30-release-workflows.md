@@ -1,0 +1,11 @@
+# Separate Arc Server development and releases
+
+- Feature merges into `develop` publish Docker images tagged `:develop` and
+  `:develop-<commit SHA>`. Manual Docker builds publish the development commit tag.
+- A version change merged into `main` runs the existing full Docker verification alongside
+  the Windows and macOS installer builds. All three packages use the same commit and version.
+- The release PR supplies the version and Markdown notes. Publication stages the native assets,
+  publishes the versioned Docker image and GitHub Release, then moves Docker's `:latest`.
+- Separate manual installer builds remain available. The native packages use the existing signing
+  configuration. See [publishing and the channel transition](../IMAGE-PUBLISHING.md).
+- Workflow job logs show build, validation and publishing failures. Server logging is unchanged.
