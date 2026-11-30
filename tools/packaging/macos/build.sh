@@ -22,7 +22,7 @@ for arch in amd64 arm64; do
         -o "$scratch/ams-$arch" ./cmd/ams
 done
 lipo -create "$scratch/ams-amd64" "$scratch/ams-arm64" -output "$app/Contents/MacOS/ams"
-lipo -verify_arch x86_64 arm64 "$app/Contents/MacOS/ams"
+lipo "$app/Contents/MacOS/ams" -verify_arch x86_64 arm64
 clang -arch x86_64 -arch arm64 -mmacosx-version-min=12.0 -framework Foundation \
     tools/packaging/macos/launch.m -o "$app/Contents/MacOS/launch"
 install -m 755 'tools/packaging/macos/Start Arc.command' "$app/Contents/Resources/Start Arc.command"
