@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"ams/internal/store"
@@ -19,17 +20,17 @@ func syncIdentityOf(ref store.ImportRef, edition string) syncIdentity {
 }
 
 func SyncSameTitle(a, b SyncTitle) bool {
-	return a.ID == b.ID && syncIdentityOf(a.Ref, a.Edition).matches(syncIdentityOf(b.Ref, b.Edition))
+	return a.ID == b.ID && syncIdentityOf(a.Ref, a.Edition).matches(syncIdentityOf(b.Ref, b.Edition), store.EpisodeAliases{})
 }
 
-func (a syncIdentity) matches(b syncIdentity) bool {
+func (a syncIdentity) matches(b syncIdentity, aliases store.EpisodeAliases) bool {
 	if a.Kind != b.Kind || a.Edition != b.Edition {
 		return false
 	}
 	shared := false
 	for provider, id := range a.IDs {
 		if other, ok := b.IDs[provider]; ok {
-			if id != other {
+			if id != other && !aliasesContain(aliases, provider, other) {
 				return false
 			}
 			shared = true
@@ -38,14 +39,61 @@ func (a syncIdentity) matches(b syncIdentity) bool {
 	return shared
 }
 
+func aliasesContain(aliases store.EpisodeAliases, provider, id string) bool {
+	var candidates []int64
+	switch provider {
+	case "tmdb":
+		candidates = aliases.TMDB
+	case "tvdb":
+		candidates = aliases.TVDB
+	}
+	for _, alias := range candidates {
+		if strconv.FormatInt(alias, 10) == id {
+			return true
+		}
+	}
+	return false
+}
+
 type SyncPair struct {
 	Arc    store.WatchSyncItem
 	Remote SyncTitle
 }
 
 func (p SyncPair) Identity() string {
-	encoded, _ := json.Marshal([]any{p.Remote.ID, syncIdentityOf(p.Arc.Ref, p.Arc.Edition), syncIdentityOf(p.Remote.Ref, p.Remote.Edition)})
+	return p.identityWith(p.Arc.Ref)
+}
+
+func (p SyncPair) identityWith(ref store.ImportRef) string {
+	encoded, _ := json.Marshal([]any{p.Remote.ID, syncIdentityOf(ref, p.Arc.Edition), syncIdentityOf(p.Remote.Ref, p.Remote.Edition)})
 	return fmt.Sprintf("%x", sha256.Sum256(encoded))
+}
+
+// MatchesPreviousIdentity also recognizes the old primary IDs after Arc
+// promotes a verified aired record. That keeps an existing unwatch from
+// being treated as a first sync.
+func (p SyncPair) MatchesPreviousIdentity(previous, current string) bool {
+	if previous == "" {
+		return false
+	}
+	if previous == current {
+		return true
+	}
+	if len(p.Arc.Aliases.TMDB)+len(p.Arc.Aliases.TVDB) == 0 {
+		return false
+	}
+	ref := p.Arc.Ref
+	tmdb := append([]int64{ref.TMDB}, p.Arc.Aliases.TMDB...)
+	tvdb := append([]int64{ref.TVDB}, p.Arc.Aliases.TVDB...)
+	for _, t := range tmdb {
+		for _, v := range tvdb {
+			ref.TMDB, ref.TVDB = t, v
+			if p.identityWith(ref) == previous {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // MatchSyncTitles only pairs unique identities in both directions. Editions,
@@ -62,6 +110,12 @@ func MatchSyncTitles(local []store.WatchSyncItem, remote []SyncTitle, unmatched 
 			k := key{a.Kind, a.Edition, provider, id}
 			index[k] = append(index[k], i)
 		}
+		for provider, aliases := range map[string][]int64{"tmdb": it.Aliases.TMDB, "tvdb": it.Aliases.TVDB} {
+			for _, alias := range aliases {
+				k := key{a.Kind, a.Edition, provider, strconv.FormatInt(alias, 10)}
+				index[k] = append(index[k], i)
+			}
+		}
 	}
 	counts := map[int]int{}
 	matches := map[int]int{}
@@ -76,7 +130,7 @@ func MatchSyncTitles(local []store.WatchSyncItem, remote []SyncTitle, unmatched 
 		candidates := map[int]bool{}
 		for provider, id := range b.IDs {
 			for _, li := range index[key{b.Kind, b.Edition, provider, id}] {
-				if !candidates[li] && localIDs[li].matches(b) {
+				if !candidates[li] && localIDs[li].matches(b, local[li].Aliases) {
 					candidates[li] = true
 					counts[li]++
 				}

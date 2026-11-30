@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 )
 
 // Importing watch state from Plex and Jellyfin: titles are found by their TMDB, TheTVDB and IMDb
@@ -67,17 +68,27 @@ func (s *Store) FindImported(ctx context.Context, r ImportRef) (string, error) {
 		return "", nil
 	}
 
-	// Use indexed episode IDs, including IDs mapped from the other provider.
-	// The canonical match key is a storage identity, not the complete provider mapping.
-	for _, p := range []struct {
+	// Prefer direct episode IDs and try verified alternate IDs before falling
+	// back to numbered positions. The alias index excludes episodes without aliases.
+	providers := []struct {
 		provider string
 		id       int64
-	}{{"tvdb", r.TVDB}, {"tmdb", r.TMDB}} {
+	}{{"tvdb", r.TVDB}, {"tmdb", r.TMDB}}
+	for _, p := range providers {
 		if p.id == 0 {
 			continue
 		}
-		if id, err := one(importedEpisodeQuery(p.provider),
-			p.id); id != "" || err != nil {
+		if id, err := one(importedEpisodeQuery(p.provider), p.id); id != "" || err != nil {
+			return id, err
+		}
+	}
+	for _, p := range providers {
+		if p.id == 0 {
+			continue
+		}
+		if id, err := one(`SELECT id FROM items WHERE kind = 'episode' AND episode_sync_aliases <> ''
+			AND EXISTS (SELECT 1 FROM json_each(NULLIF(episode_sync_aliases, '')) a WHERE a.value = ?)`+
+			importedPreference+` LIMIT 1`, p.provider+":"+strconv.FormatInt(p.id, 10)); id != "" || err != nil {
 			return id, err
 		}
 	}

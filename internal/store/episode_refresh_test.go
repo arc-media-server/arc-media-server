@@ -20,7 +20,7 @@ func TestEpisodeMetadataRetryTracksUnlockedEligibleIssues(t *testing.T) {
 	item := &Item{ID: episode, Title: "TBA", ReleaseDate: "2030-01-01", MetadataState: "matched"}
 	save := func(issues, attempted EpisodeMetadataIssues) {
 		t.Helper()
-		if err := st.UpdateEpisodeMetadata(ctx, item, issues, attempted); err != nil {
+		if err := st.UpdateEpisodeMetadata(ctx, item, issues, attempted, EpisodeAliases{}); err != nil {
 			t.Fatal(err)
 		}
 	}

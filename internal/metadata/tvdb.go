@@ -246,8 +246,10 @@ func (c *TVDB) Orderings(ctx context.Context, id int64, seasonTypes []string) ([
 		has[t] = true
 	}
 	var out []Ordering
+	// The playable-title pass only needs the chosen file order and the aired
+	// IDs. The full refresh discovers the other display orders.
 	for _, st := range tvdbSeasonTypes {
-		if source := essentialSource(ctx); source != "" && source != st.source {
+		if source := essentialSource(ctx); source != "" && source != st.source && st.source != "tvdb_aired" {
 			continue
 		}
 		if !has[st.typ] {

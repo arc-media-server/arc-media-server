@@ -46,13 +46,18 @@ func (s *Store) EpisodeMetadataCandidates(ctx context.Context, seriesID, today s
 	return out, rows.Err()
 }
 
-// UpdateEpisodeMetadata saves refresh state in the same write as provider metadata.
+// UpdateEpisodeMetadata saves refresh state and aliases in the same write as provider metadata.
 // An issue that disappears clears its retry bit, so a later recurrence can retry again.
-func (s *Store) UpdateEpisodeMetadata(ctx context.Context, it *Item, issues, attempted EpisodeMetadataIssues) error {
+func (s *Store) UpdateEpisodeMetadata(ctx context.Context, it *Item, issues, attempted EpisodeMetadataIssues, aliases EpisodeAliases) error {
+	encoded, err := encodeEpisodeAliases(aliases)
+	if err != nil {
+		return err
+	}
 	return s.updateMetadata(ctx, it, `,
+		episode_sync_aliases = ?,
 		episode_refresh_issues = ?,
 		episode_refresh_attempted = (episode_refresh_attempted |
 			(CASE WHEN `+lockedSQL("title")+` THEN 0 ELSE CAST(? AS INTEGER) END) |
 			(CASE WHEN `+lockedSQL("overview")+` THEN 0 ELSE CAST(? AS INTEGER) END)) & CAST(? AS INTEGER)`,
-		issues, attempted&episodeTitleIssues, attempted&EpisodeOverviewFallback, issues)
+		encoded, issues, attempted&episodeTitleIssues, attempted&EpisodeOverviewFallback, issues)
 }

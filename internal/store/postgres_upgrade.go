@@ -79,6 +79,10 @@ WHERE kind = 'episode' AND metadata_state = 'matched'
     AND LOWER(TRIM(title)) IN ('', 'tba', 'tba.', 'tbd', 'tbd.', 't.b.a.', 't.b.d.', 'to be announced', 'to be determined')`,
 		`CREATE INDEX items_episode_refresh_retry ON items(parent_id) WHERE kind = 'episode' AND metadata_state = 'matched' AND episode_refresh_issues <> episode_refresh_attempted`,
 	}},
+	{version: "0079_episode_sync_aliases", statements: []string{
+		`ALTER TABLE items ADD COLUMN episode_sync_aliases TEXT NOT NULL DEFAULT ''`,
+		`CREATE INDEX items_episode_sync_aliases ON items(id) WHERE kind = 'episode' AND episode_sync_aliases <> ''`,
+	}},
 }
 
 type postgresSchema struct {

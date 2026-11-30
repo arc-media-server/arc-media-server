@@ -45,3 +45,40 @@ func TestSyncMatchingRequiresUnambiguousTitleAndEdition(t *testing.T) {
 		t.Fatalf("got unmatched results %v, want %v", issues, want)
 	}
 }
+
+func TestSyncMatchingWithVerifiedEpisodeAlias(t *testing.T) {
+	local := store.WatchSyncItem{
+		ID: "arc", Ref: store.ImportRef{Kind: "episode", TMDB: 59945, TVDB: 7831897},
+		Aliases: store.EpisodeAliases{TVDB: []int64{389374}},
+	}
+	remote := SyncTitle{ID: "remote", Ref: store.ImportRef{Kind: "episode", TVDB: 389374}}
+	pairs := MatchSyncTitles([]store.WatchSyncItem{local}, []SyncTitle{remote}, nil)
+	if len(pairs) != 1 {
+		t.Fatalf("an alternate ID alone should match: %+v", pairs)
+	}
+	old := pairs[0]
+	old.Arc.Ref.TVDB = 389374
+	old.Arc.Aliases = store.EpisodeAliases{}
+	if !pairs[0].MatchesPreviousIdentity(old.Identity(), pairs[0].Identity()) {
+		t.Fatal("aired-order promotion discarded the old sync baseline")
+	}
+	old.Arc.Ref.TVDB = 2
+	if pairs[0].MatchesPreviousIdentity(old.Identity(), pairs[0].Identity()) {
+		t.Fatal("unverified changes must invalidate the old baseline")
+	}
+	conflict := remote
+	conflict.Ref.TMDB = 999
+	if pairs := MatchSyncTitles([]store.WatchSyncItem{local}, []SyncTitle{conflict}, nil); len(pairs) != 0 {
+		t.Fatalf("alias hid a conflicting TMDB ID: %+v", pairs)
+	}
+	unknown := remote
+	unknown.Ref.TMDB, unknown.Ref.TVDB = 59945, 2
+	if pairs := MatchSyncTitles([]store.WatchSyncItem{local}, []SyncTitle{unknown}, nil); len(pairs) != 0 {
+		t.Fatalf("shared TMDB ID hid an unverified TVDB ID: %+v", pairs)
+	}
+	duplicate := remote
+	duplicate.ID, duplicate.Ref.TVDB = "duplicate", local.Ref.TVDB
+	if pairs := MatchSyncTitles([]store.WatchSyncItem{local}, []SyncTitle{remote, duplicate}, nil); len(pairs) != 0 {
+		t.Fatalf("an aired and alternate copy are ambiguous: %+v", pairs)
+	}
+}

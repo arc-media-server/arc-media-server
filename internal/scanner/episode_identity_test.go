@@ -102,9 +102,13 @@ func TestEpisodeAdoptionAndProviderRekeyPreserveReferences(t *testing.T) {
 		oldKey = key
 	}
 	// Cached cross-provider IDs should still map if providers disagree about titles/dates.
+	previous, err := st.EpisodeIdentities(ctx, show)
+	if err != nil {
+		t.Fatal(err)
+	}
 	mapped, err := s.mapEpisodes(ctx, show, "tmdb", 0,
 		map[int64]*metadata.Episode{100: {ID: 100, Title: "TMDB title", AirDate: "2020-01-02"}},
-		map[int64]*metadata.Episode{200: {ID: 200, Title: "TVDB title", AirDate: "2020-01-01"}}, false)
+		map[int64]*metadata.Episode{200: {ID: 200, Title: "TVDB title", AirDate: "2020-01-01"}}, episodeOrderIDs{}, episodeOrderIDs{}, nil, previous, false)
 	if err != nil || mapped[200] != 100 {
 		t.Fatalf("cached mapping lost: %v %v", mapped, err)
 	}

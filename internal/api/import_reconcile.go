@@ -109,7 +109,7 @@ func (s *Server) reconcileSyncProfile(ctx context.Context, source importer.SyncS
 		// First match brings watched flags from both libraries together. After that,
 		// disagreement means one side changed since the last shared flag.
 		toArc := pair.Remote.Played
-		if prior.Identity == identity {
+		if pair.MatchesPreviousIdentity(prior.Identity, identity) {
 			toArc = pair.Remote.Played != prior.Played
 		}
 		if (toArc && pair.Arc.Position > 0) || (!toArc && pair.Remote.Resume > 0) || s.syncItemPlaying(user.ID, pair.Arc.ID) {

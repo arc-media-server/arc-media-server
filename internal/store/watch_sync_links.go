@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 )
 
 // WatchSyncLink's connection holds an external credential. The API publishes a
@@ -107,6 +108,7 @@ type WatchSyncItem struct {
 	Title    string
 	Series   string
 	Ref      ImportRef
+	Aliases  EpisodeAliases
 	Edition  string
 	Played   bool
 	Position int64
@@ -114,18 +116,25 @@ type WatchSyncItem struct {
 
 const watchSyncColumns = `items.id, items.kind, COALESCE(items.tmdb_id, 0),
 	COALESCE(items.tvdb_id, 0), COALESCE(items.imdb_id, ''), COALESCE(items.movie_edition, ''),
-	COALESCE(d.played, 0), COALESCE(d.position_ms, 0)`
+	COALESCE(d.played, 0), COALESCE(d.position_ms, 0), items.episode_sync_aliases`
 
 const watchSyncFrom = ` FROM items JOIN libraries l ON l.id = items.library_id
 	LEFT JOIN user_item_data d ON d.item_id = items.id AND d.user_id = ?
 	WHERE items.kind IN ('movie', 'episode') AND l.videos = 0 AND ` + playableSQL
 
 func scanWatchSyncItem(row interface{ Scan(...any) error }, it *WatchSyncItem, details bool) error {
-	fields := []any{&it.ID, &it.Ref.Kind, &it.Ref.TMDB, &it.Ref.TVDB, &it.Ref.IMDB, &it.Edition, &it.Played, &it.Position}
+	var aliases string
+	fields := []any{&it.ID, &it.Ref.Kind, &it.Ref.TMDB, &it.Ref.TVDB, &it.Ref.IMDB, &it.Edition, &it.Played, &it.Position, &aliases}
 	if details {
 		fields = append(fields, &it.Title, &it.Series)
 	}
-	return row.Scan(fields...)
+	if err := row.Scan(fields...); err != nil {
+		return err
+	}
+	if it.Ref.Kind == "episode" && aliases != "" {
+		return decodeEpisodeAliases(aliases, &it.Aliases)
+	}
+	return nil
 }
 
 func (s *Store) WatchSyncCatalog(ctx context.Context, profile string, access Access, details bool) ([]WatchSyncItem, error) {
@@ -163,6 +172,9 @@ func (s *Store) RecheckWatchSyncItem(ctx context.Context, profile string, access
 	}
 	defer tx.Rollback()
 	q, args := access.Where("items", "SELECT "+watchSyncColumns+watchSyncFrom+` AND items.id = ?`, []any{profile, before.ID})
+	if s.postgres {
+		q += " FOR UPDATE OF items"
+	}
 	var cur WatchSyncItem
 	if err := scanWatchSyncItem(tx.QueryRowContext(ctx, q, args...), &cur, false); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -170,7 +182,8 @@ func (s *Store) RecheckWatchSyncItem(ctx context.Context, profile string, access
 		}
 		return false, err
 	}
-	if cur.Ref != before.Ref || cur.Edition != before.Edition || cur.Played != before.Played || cur.Position != before.Position {
+	if cur.Ref != before.Ref || cur.Edition != before.Edition || cur.Played != before.Played || cur.Position != before.Position ||
+		!slices.Equal(cur.Aliases.TMDB, before.Aliases.TMDB) || !slices.Equal(cur.Aliases.TVDB, before.Aliases.TVDB) {
 		return false, nil
 	}
 	if apply {

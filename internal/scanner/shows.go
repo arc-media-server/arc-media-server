@@ -374,30 +374,8 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 		}
 	}
 
-	if !deep {
-		if deep, err = s.store.DisplaysProvider(ctx, series.ID, otherProvider(canon)); err != nil {
-			return err
-		}
-	}
-	currentWork(ctx).Update("Mapping episode orders", "Preserving episode identity across providers")
-	otherToCanon, err := s.mapEpisodes(ctx, series.ID, canon, tmdbID, canonEps, otherEps, deep)
-	if err != nil {
-		return err
-	}
-	if len(otherEps) > 0 {
-		log.Info("mapped episodes between providers", "canonical", canon,
-			"mapped", len(otherToCanon), "of", len(otherEps), "deep", deep)
-	}
-	canonToOther := map[int64]int64{}
-	for o, c := range otherToCanon {
-		if prev, ok := canonToOther[c]; !ok || o < prev {
-			canonToOther[c] = o
-		}
-	}
-
-	// Positions that file-only episodes may have been created at, so they can be adopted (keeping
-	// their id and watch history) now that the provider knows them.
-	sourcePos := map[int64]string{}
+	canonIDs := airedEpisodeIDs(orderings, canon)
+	otherIDs := airedEpisodeIDs(orderings, otherProvider(canon))
 	srcSource := pickSource(lib.SourceOrdering, func(src string) bool {
 		for _, o := range orderings {
 			if o.Source == src {
@@ -406,6 +384,54 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 		}
 		return false
 	})
+	sourceIDs := map[int64]bool{}
+	for _, o := range orderings {
+		if o.Source == srcSource && o.Provider() == canon {
+			for _, e := range o.Entries {
+				sourceIDs[e.Episode.ID] = true
+			}
+		}
+	}
+	previousIdentities, err := s.store.EpisodeIdentities(ctx, series.ID)
+	if err != nil {
+		return err
+	}
+
+	if !deep {
+		if deep, err = s.store.DisplaysProvider(ctx, series.ID, otherProvider(canon)); err != nil {
+			return err
+		}
+	}
+	currentWork(ctx).Update("Mapping episode orders", "Preserving episode identity across providers")
+	otherToCanon, err := s.mapEpisodes(ctx, series.ID, canon, tmdbID, canonEps, otherEps, canonIDs, otherIDs, sourceIDs, previousIdentities, deep)
+	if err != nil {
+		return err
+	}
+	if len(otherEps) > 0 {
+		log.Info("mapped episodes between providers", "canonical", canon,
+			"mapped", len(otherToCanon), "of", len(otherEps), "deep", deep)
+	}
+	// For a provider switch, adopt the previous key that actually owns files
+	// before any other placement that also maps to this episode.
+	previousKeyFiles := make(map[string]bool, len(previousIdentities))
+	for _, identity := range previousIdentities {
+		previousKeyFiles[identity.MatchKey] = identity.OwnsFiles
+	}
+	canonToOther := map[int64]int64{}
+	for o, c := range otherToCanon {
+		prev := canonToOther[c]
+		ownsFiles := previousKeyFiles[episodeKey(series.ID, otherProvider(canon), o)]
+		prevOwnsFiles := previousKeyFiles[episodeKey(series.ID, otherProvider(canon), prev)]
+		if prev == 0 || ownsFiles && !prevOwnsFiles || ownsFiles == prevOwnsFiles && o < prev {
+			canonToOther[c] = o
+		}
+	}
+
+	crossIDs := episodeCrossReferences(otherToCanon, canonIDs, otherIDs)
+
+	// Positions that file-only episodes may have been created at, so they can be adopted (keeping
+	// their id and watch history) now that the provider knows them.
+	sourcePos := map[int64]string{}
 	for _, o := range orderings {
 		if o.Source == srcSource || o.Source == "tvdb_absolute" {
 			for _, e := range o.Entries {
@@ -421,10 +447,6 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 		}
 	}
 
-	previousIdentities, err := s.store.EpisodeIdentities(ctx, series.ID)
-	if err != nil {
-		return err
-	}
 	priorPositions, err := s.priorSourceEpisodes(ctx, series.ID, srcSource)
 	if err != nil {
 		return err
@@ -446,8 +468,7 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 				return err
 			}
 		}
-		// If the show was numbered by the other provider before (its library's or its own setting
-		// changed), its episodes move to this provider's keys, keeping their ids and watch history.
+		// A file-order provider switch reuses the previous item and its watch history.
 		if o := canonToOther[cid]; o != 0 {
 			if err := s.adoptEpisode(ctx, lib.ID, episodeKey(series.ID, otherProvider(canon), o), key); err != nil {
 				return err
@@ -467,11 +488,8 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 		}
 		ep := store.Item{ID: itemID, Title: e.Title, Overview: e.Overview, ReleaseDate: e.AirDate,
 			Year: yearFromDate(e.AirDate), RuntimeMin: e.RuntimeMin, PosterPath: e.Still, MetadataState: "matched"}
-		if canon == "tvdb" {
-			ep.TVDBID, ep.TMDBID = cid, canonToOther[cid]
-		} else {
-			ep.TMDBID, ep.TVDBID = cid, canonToOther[cid]
-		}
+		primaryID := canonIDs.primary(cid)
+		aliases := assignEpisodeIDs(&ep, canon, primaryID, crossIDs[primaryID], canonIDs, otherIDs)
 		var issues store.EpisodeMetadataIssues
 		if e.PlaceholderTitle || metadata.EpisodeTitlePlaceholder(e.Title) {
 			issues |= store.EpisodePlaceholderTitle
@@ -482,7 +500,7 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 		if e.OverviewFallback {
 			issues |= store.EpisodeOverviewFallback
 		}
-		if err := s.store.UpdateEpisodeMetadata(ctx, &ep, issues, early[itemID]); err != nil {
+		if err := s.store.UpdateEpisodeMetadata(ctx, &ep, issues, early[itemID], aliases); err != nil {
 			return err
 		}
 		// Episode information, including credits, follows the file-numbering provider.
@@ -582,7 +600,8 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 // TVDB ids (an API call per episode), then a unique title, then a unique air date. Several
 // episodes may map to one (a two-part pilot shown as one episode).
 func (s *Scanner) mapEpisodes(ctx context.Context, seriesID, canon string, tmdbSeriesID int64,
-	canonEps, otherEps map[int64]*metadata.Episode, deep bool) (map[int64]int64, error) {
+	canonEps, otherEps map[int64]*metadata.Episode, canonIDs, otherIDs episodeOrderIDs,
+	sourceIDs map[int64]bool, previous map[string]store.EpisodeIdentity, deep bool) (map[int64]int64, error) {
 	out := map[int64]int64{}
 	if len(otherEps) == 0 {
 		return out, nil
@@ -592,14 +611,54 @@ func (s *Scanner) mapEpisodes(ctx context.Context, seriesID, canon string, tmdbS
 	if err != nil {
 		return nil, err
 	}
+
+	// Cached metadata IDs may now describe the aired record while match keys
+	// still describe the episode that owns the file in the source order.
+	prefer := func(id, old int64) bool {
+		if old == 0 {
+			return true
+		}
+		if sourceIDs[id] != sourceIDs[old] {
+			return sourceIDs[id]
+		}
+		return id < old
+	}
 	for _, k := range kids {
 		c, o := k.TVDBID, k.TMDBID
 		if canon == "tmdb" {
 			c, o = k.TMDBID, k.TVDBID
 		}
-		if c != 0 && o != 0 && canonEps[c] != nil && otherEps[o] != nil {
+		key := previous[k.ID].MatchKey
+		if raw, ok := strings.CutPrefix(key, "ep:"+seriesID+":"+canon+":"); ok {
+			c, _ = strconv.ParseInt(raw, 10, 64)
+		} else if raw, ok := strings.CutPrefix(key, "ep:"+seriesID+":"+otherProvider(canon)+":"); ok {
+			o, _ = strconv.ParseInt(raw, 10, 64)
+			standard := canonIDs.primary(c)
+			if prefer(standard, c) {
+				c = standard
+			}
+			for _, alias := range canonIDs.aliases[standard] {
+				if prefer(alias, c) {
+					c = alias
+				}
+			}
+		} else {
+			continue
+		}
+		if c != 0 && o != 0 && canonEps[c] != nil && otherEps[o] != nil && prefer(c, out[o]) {
 			out[o] = c
 		}
+	}
+
+	// Fill missing placements from an already mapped ID only if every known
+	// member of the verified alias group points to the same catalog episode.
+	mappedGroups := map[int64]int64{}
+	for o, c := range out {
+		group := otherIDs.primary(o)
+		if prev, ok := mappedGroups[group]; ok && prev != c {
+			c = 0
+		}
+		mappedGroups[group] = c
 	}
 
 	type dateTitle struct{ date, title string }
@@ -631,8 +690,22 @@ func (s *Scanner) mapEpisodes(ctx context.Context, seriesID, canon string, tmdbS
 
 	for _, oid := range unresolved() {
 		e := otherEps[oid]
-		if c := byDT[dateTitle{e.AirDate, metadata.Normalize(e.Title)}]; len(c) == 1 {
-			out[oid] = c[0]
+		candidates := byDT[dateTitle{e.AirDate, metadata.Normalize(e.Title)}]
+		var chosen int64
+		for _, c := range candidates {
+			if chosen != 0 && canonIDs.primary(c) != canonIDs.primary(chosen) {
+				chosen = 0
+				break
+			}
+			if prefer(c, chosen) {
+				chosen = c
+			}
+		}
+		if len(candidates) == 0 {
+			chosen = mappedGroups[otherIDs.primary(oid)]
+		}
+		if chosen != 0 {
+			out[oid] = chosen
 		}
 	}
 
