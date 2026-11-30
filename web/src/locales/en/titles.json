@@ -112,6 +112,25 @@
     "onWatchlist": "On your watchlist",
     "addWatchlist": "Add to Watchlist"
   },
+  "metadataInfo": {
+    "menuItem": "Metadata info…",
+    "heading": "Metadata info",
+    "title": "Title",
+    "series": "Show",
+    "episode": "Episode",
+    "year": "Year",
+    "source": "Configured metadata source",
+    "loadingSource": "Loading source…",
+    "sourceUnavailable": "Unavailable",
+    "tmdbId": "TMDB ID",
+    "tvdbId": "TheTVDB ID",
+    "imdbId": "IMDb ID",
+    "notSet": "Not set",
+    "copyJson": "Copy JSON",
+    "copied": "Metadata JSON copied.",
+    "copyManually": "Copy the selected JSON manually.",
+    "json": "Metadata JSON"
+  },
   "mediaInfo": {
     "title": "Media Info",
     "loading": "Loading media info…",
