@@ -17,8 +17,9 @@ stage="$scratch/stage"
 app="$stage/Arc Media Server.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$root/bin" "$mount_point"
 revision="$(git rev-parse HEAD)"
+version="${ARC_VERSION:-0.1.0-dev}"
 for arch in amd64 arm64; do
-    CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath -ldflags "-X main.revision=$revision" \
+    CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath -ldflags "-X main.revision=$revision -X main.version=$version" \
         -o "$scratch/ams-$arch" ./cmd/ams
 done
 lipo -create "$scratch/ams-amd64" "$scratch/ams-arm64" -output "$app/Contents/MacOS/ams"
@@ -27,6 +28,7 @@ clang -arch x86_64 -arch arm64 -mmacosx-version-min=12.0 -framework Foundation \
     tools/packaging/macos/launch.m -o "$app/Contents/MacOS/launch"
 install -m 755 'tools/packaging/macos/Start Arc.command' "$app/Contents/Resources/Start Arc.command"
 cp tools/packaging/macos/Info.plist "$app/Contents/"
+plutil -replace CFBundleShortVersionString -string "${version%-dev}" "$app/Contents/Info.plist"
 cp LICENSE "$app/Contents/Resources/"
 plutil -lint "$app/Contents/Info.plist"
 # Ad hoc signatures keep the universal binary runnable locally. Public distribution needs

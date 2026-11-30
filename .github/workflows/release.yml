@@ -1,0 +1,75 @@
+name: Release Arc Server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - release/version.txt
+  workflow_dispatch:
+
+concurrency:
+  group: arc-server-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    # Development branches can build test artifacts with Native installers or Docker image.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate the release version and notes
+        id: version
+        run: |
+          version="$(bash tools/ci/release-version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  docker:
+    needs: plan
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      full_verification: true
+
+  native:
+    needs: plan
+    uses: ./.github/workflows/native-installers.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  publish:
+    needs: [plan, docker, native]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: arc-media-server-windows-x64-${{ github.sha }}
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: arc-media-server-macos-universal-${{ github.sha }}
+          path: release-assets
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the tagged release and promote the Docker image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ needs.docker.outputs.image }}
+          DIGEST: ${{ needs.docker.outputs.digest }}
+        run: bash tools/ci/publish-release.sh

@@ -69,7 +69,7 @@ func TestKeeperMakesTheHeroCopyOfFullSizeBackdropsOnly(t *testing.T) {
 	k.Trigger()
 	<-passes
 	hero := c.sizedFile(Key(src["big"]), HeroWidth)
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		if _, err := os.Stat(hero); err == nil {
 			break

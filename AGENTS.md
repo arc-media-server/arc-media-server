@@ -9,4 +9,6 @@ Load reference documents only when relevant to the task; use the shared rules' c
 - `docs/CODEX-CLOUD.md`: cloud startup, isolated verification and cross-device handoff; follow
   its startup instructions before running cloud development commands.
 
-Use `codex/...` branches and PRs; never push to main. Other workflow and safety rules are shared.
+Start feature branches from `develop` and target it with `codex/...` pull requests. Promote to
+`main` with a release PR. Never push changes directly to either branch. See
+[the release workflow](docs/IMAGE-PUBLISHING.md) and the shared workflow and safety rules.

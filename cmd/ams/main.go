@@ -55,7 +55,7 @@ import (
 var logs = logbuf.New(2000)
 var revision = "unknown" // injected for container builds
 
-const version = "0.1.0-dev"
+var version = "0.1.0-dev" // injected for release builds
 
 func main() {
 	dataDir := flag.String("data", "", "folder for Arc's database, artwork cache and backups (default: data, or AMS_DATA)")

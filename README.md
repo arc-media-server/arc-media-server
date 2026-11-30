@@ -141,15 +141,15 @@ The apps are in alpha, with availability and features varying by platform.
 
 ## Running on Windows or macOS
 
-Build and download a test installer from GitHub Actions. See the
+Get the Windows or macOS installer from [GitHub Releases](https://github.com/arc-media-server/arc-media-server/releases)
+once the first release is published. Test builds are available through GitHub Actions. See the
 [native installer instructions](docs/NATIVE-INSTALLERS.md).
 
 ## Running with Docker
 
 The image at `ghcr.io/arc-media-server/arc-media-server` supports amd64 and arm64 and includes
-FFmpeg. **`latest` is the development channel**: code changes on `main` publish without the full
-release gates. Version-tag publication requires full verification. See [image publishing and
-registry access](docs/IMAGE-PUBLISHING.md).
+FFmpeg. **`latest` follows releases** once the first versioned release is published. Use
+**`:develop`** to follow development builds. See [image publishing and registry access](docs/IMAGE-PUBLISHING.md).
 
 1. Copy [`docker-compose.yml`](docker-compose.yml) into a working folder. Replace the host media
    paths, review the time zone and choose the account IDs for your installation.

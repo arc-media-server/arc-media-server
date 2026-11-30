@@ -1,6 +1,9 @@
 # Native Arc Server installers
 
-The **Native installers** GitHub Actions workflow builds the server and its embedded web app.
+Download release installers from [GitHub Releases](https://github.com/arc-media-server/arc-media-server/releases).
+
+For a test build, the **Native installers** GitHub Actions workflow builds the server and its
+embedded web app.
 Run it from the **Actions** tab and download the artifact for your platform from the completed run.
 Extract the GitHub artifact ZIP to get the installer. These are test builds associated with the
 commit listed on the run.
