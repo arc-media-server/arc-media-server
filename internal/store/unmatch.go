@@ -58,7 +58,7 @@ func (s *Store) Unmatch(ctx context.Context, id, title string, year int, episode
 	}
 	// Reset only enrichment columns, not file/runtime/identity/user records. Source numbering is
 	// configuration describing filenames and is retained. Display orders and overrides are reset.
-	reset := `UPDATE items SET original_title='',overview='',release_date='',tmdb_id=0,tvdb_id=0,imdb_id='',
+	reset := `UPDATE items SET original_title='',overview='',release_date='',tmdb_id=0,tvdb_id=0,imdb_id='',episode_sync_aliases='',
  poster_path='',backdrop_path='',logo_path='',local_poster='',local_backdrop='',local_logo='',local_theme='',
  locked_fields='',tagline='',content_rating='',studio='',rating=0,original_language='',show_status='',
  last_aired='',next_aired='',imdb_rating=0,imdb_votes=0,rt_critics=NULL,metacritic=NULL,

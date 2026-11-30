@@ -1,6 +1,11 @@
 package store
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"strings"
+)
 
 // EpisodeIdentity snapshots keys and file ownership before a provider response replaces orders.
 type EpisodeIdentity struct {
@@ -25,4 +30,47 @@ func (s *Store) EpisodeIdentities(ctx context.Context, seriesID string) (map[str
 		result[id] = identity
 	}
 	return result, rows.Err()
+}
+
+// EpisodeAliases are alternate-order identities verified against the corresponding
+// aired provider IDs. They do not describe where the episode is placed in Arc.
+type EpisodeAliases struct {
+	TMDB []int64
+	TVDB []int64
+}
+
+func encodeEpisodeAliases(aliases EpisodeAliases) (string, error) {
+	if len(aliases.TMDB)+len(aliases.TVDB) == 0 {
+		return "", nil
+	}
+	ids := make([]string, 0, len(aliases.TMDB)+len(aliases.TVDB))
+	for _, id := range aliases.TMDB {
+		ids = append(ids, "tmdb:"+strconv.FormatInt(id, 10))
+	}
+	for _, id := range aliases.TVDB {
+		ids = append(ids, "tvdb:"+strconv.FormatInt(id, 10))
+	}
+	data, err := json.Marshal(ids)
+	return string(data), err
+}
+
+func decodeEpisodeAliases(data string, out *EpisodeAliases) error {
+	var ids []string
+	if err := json.Unmarshal([]byte(data), &ids); err != nil {
+		return err
+	}
+	for _, raw := range ids {
+		provider, id, _ := strings.Cut(raw, ":")
+		number, err := strconv.ParseInt(id, 10, 64)
+		if err != nil || number <= 0 {
+			continue
+		}
+		switch provider {
+		case "tmdb":
+			out.TMDB = append(out.TMDB, number)
+		case "tvdb":
+			out.TVDB = append(out.TVDB, number)
+		}
+	}
+	return nil
 }

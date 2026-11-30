@@ -218,7 +218,7 @@ func (s *Store) MetadataRefreshPage(ctx context.Context, libraryID int64, before
 // UpdateMetadata writes provider metadata onto an item. Fields the user locked keep their values,
 // and items whose whole metadata is locked are left untouched.
 func (s *Store) UpdateMetadata(ctx context.Context, it *Item) error {
-	return s.updateMetadata(ctx, it, "")
+	return s.updateMetadata(ctx, it, `, episode_sync_aliases = ''`)
 }
 
 func (s *Store) updateMetadata(ctx context.Context, it *Item, extra string, extraArgs ...any) error {
@@ -561,7 +561,7 @@ func (s *Store) MatchInfo(ctx context.Context, id string) (string, error) {
 // item goes back to pending until its metadata is fetched with the new ids.
 func (s *Store) SetProviderIDs(ctx context.Context, id string, tmdbID, tvdbID int64, imdbID string) error {
 	_, err := s.db.ExecContext(ctx, `
-		UPDATE items SET tmdb_id = ?, tvdb_id = ?, imdb_id = ?, synced_at = 0, match_suppressed = 0,
+		UPDATE items SET tmdb_id = ?, tvdb_id = ?, imdb_id = ?, episode_sync_aliases = '', synced_at = 0, match_suppressed = 0,
 			metadata_state = CASE metadata_state WHEN 'locked' THEN 'locked' ELSE 'pending' END, updated_at = ?
 		WHERE id = ?`, tmdbID, tvdbID, imdbID, time.Now().Unix(), id)
 	return err
