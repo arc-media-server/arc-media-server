@@ -38,9 +38,13 @@ permissions:
 jobs:
   checks:
     if: inputs.full_verification
-    name: Checks
+    name: Linux checks / ${{ matrix.suite }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [server, race, browser]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
@@ -63,27 +67,35 @@ jobs:
         timeout-minutes: 8
         run: bash tools/ci/install-media-deps.sh
       - name: Analyse Go code
+        if: matrix.suite == 'server'
         run: go vet ./...
       - name: Run tests
+        if: matrix.suite == 'server'
         run: go test ./... -timeout 10m
       - name: Check concurrent code
+        if: matrix.suite == 'race'
         run: go test -race ./... -timeout 15m
       - name: Check PostgreSQL startup, upgrade and recovery
+        if: matrix.suite == 'server'
         run: bash tools/ci/check-postgres.sh
       - name: Build server with embedded web app
+        if: matrix.suite == 'server'
         run: go build ./cmd/ams
       - name: Install browser for regression tests
+        if: matrix.suite == 'browser'
         timeout-minutes: 5
         working-directory: web
         run: npx playwright install --with-deps chromium
       - name: Check browser tests
+        if: matrix.suite == 'browser'
         working-directory: web
         run: npx tsc -p e2e/tsconfig.json
       - name: Run browser journeys against isolated Arc server
+        if: matrix.suite == 'browser'
         working-directory: web
         run: npm run test:e2e:only
       - name: Save browser report and failure evidence
-        if: always()
+        if: always() && matrix.suite == 'browser'
         uses: actions/upload-artifact@v4
         with:
           name: browser-test-report

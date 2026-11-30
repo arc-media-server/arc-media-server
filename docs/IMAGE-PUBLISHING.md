@@ -16,8 +16,8 @@ back into `develop` before the next promotion.
 
 `main` is the release branch. Merging the release PR authorises automatic publication. The release
 workflow waits for the full Linux, PostgreSQL, browser and container checks, the multi-architecture
-Docker image, and the Windows and macOS installer smoke checks. All three packages use the same
-commit and version. ARM Docker and Intel Mac binaries are built as part of the respective jobs.
+Docker image, and the Windows and macOS installer smoke checks. The Linux server, race and
+browser suites run in parallel. All three packages use the same commit and version. ARM Docker and Intel Mac binaries are built as part of the respective jobs.
 
 The publication job stages the installers in a draft GitHub Release, tags the versioned Docker
 image, publishes the GitHub Release, then updates Docker's `:latest` tag. GitHub Releases and
