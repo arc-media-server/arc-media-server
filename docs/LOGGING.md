@@ -13,6 +13,22 @@ a new two-hour window). Retained logs still survive restart when persistent stor
 The existing retention limit stays three 2 MB files: a longer capture window does not guarantee
 that a busy two-hour period fits. Download diagnostics promptly after reproducing a fault.
 
+## See what a watch sync preview found
+
+Turn on **Detailed logging** in **Settings → Maintenance & diagnostics → Diagnostics**.
+In **Settings → Libraries & metadata → Import and sync**, choose **Preview sync** for a paused
+connection. In the server logs or `logs.jsonl` from **Download diagnostics**, look for:
+
+- `watch sync preview change` shows a uniquely matched title, the destination and the proposed
+  watched flag. For example, `target=plex watched=true` would mark it watched in Plex.
+- `watch sync preview unmatched` shows the title and the server it was found on. The reason is
+  `missing_provider_id`, `no_compatible_match` or `ambiguous_match`.
+
+Entries from the same run share a `preview_id`. Arc logs up to 100 entries per destination
+and 100 unmatched entries per server, with an omission count beyond those limits. These debug
+entries include library title names and are available in diagnostics downloads. Scheduled sync
+checks keep their usual summary logs.
+
 ## Finding unfinished library/watch-state requests
 
 For library lists/scan status, Home Continue Watching and watchlist/watched/progress writes:

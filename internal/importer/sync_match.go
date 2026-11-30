@@ -50,7 +50,8 @@ func (p SyncPair) Identity() string {
 
 // MatchSyncTitles only pairs unique identities in both directions. Editions,
 // conflicting provider IDs and duplicates must not share a watched flag.
-func MatchSyncTitles(local []store.WatchSyncItem, remote []SyncTitle) []SyncPair {
+// The optional callback explains unmatched catalog entries for a preview.
+func MatchSyncTitles(local []store.WatchSyncItem, remote []SyncTitle, unmatched func(fromArc bool, index int, reason string)) []SyncPair {
 	type key struct{ kind, edition, provider, id string }
 	index := map[key][]int{}
 	localIDs := make([]syncIdentity, len(local))
@@ -64,6 +65,12 @@ func MatchSyncTitles(local []store.WatchSyncItem, remote []SyncTitle) []SyncPair
 	}
 	counts := map[int]int{}
 	matches := map[int]int{}
+	var remoteReasons []string
+	var matchedLocal []bool
+	if unmatched != nil {
+		remoteReasons = make([]string, len(remote))
+		matchedLocal = make([]bool, len(local))
+	}
 	for ri, it := range remote {
 		b := syncIdentityOf(it.Ref, it.Edition)
 		candidates := map[int]bool{}
@@ -75,6 +82,9 @@ func MatchSyncTitles(local []store.WatchSyncItem, remote []SyncTitle) []SyncPair
 				}
 			}
 		}
+		if unmatched != nil {
+			remoteReasons[ri] = syncMismatchReason(len(b.IDs), len(candidates))
+		}
 		if len(candidates) == 1 {
 			for li := range candidates {
 				matches[ri] = li
@@ -85,7 +95,32 @@ func MatchSyncTitles(local []store.WatchSyncItem, remote []SyncTitle) []SyncPair
 	for ri, it := range remote {
 		if li, ok := matches[ri]; ok && counts[li] == 1 {
 			pairs = append(pairs, SyncPair{Arc: local[li], Remote: it})
+			if unmatched != nil {
+				matchedLocal[li] = true
+			}
+		} else if unmatched != nil {
+			unmatched(false, ri, remoteReasons[ri])
+		}
+	}
+	if unmatched != nil {
+		for li, id := range localIDs {
+			if !matchedLocal[li] {
+				unmatched(true, li, syncMismatchReason(len(id.IDs), counts[li]))
+			}
 		}
 	}
 	return pairs
+}
+
+// A single candidate can still be ambiguous when that candidate matches
+// more than one item on the opposing server.
+func syncMismatchReason(ids, candidates int) string {
+	switch {
+	case ids == 0:
+		return "missing_provider_id"
+	case candidates == 0:
+		return "no_compatible_match"
+	default:
+		return "ambiguous_match"
+	}
 }
