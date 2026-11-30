@@ -218,6 +218,18 @@ func (s *Store) MetadataRefreshPage(ctx context.Context, libraryID int64, before
 // UpdateMetadata writes provider metadata onto an item. Fields the user locked keep their values,
 // and items whose whole metadata is locked are left untouched.
 func (s *Store) UpdateMetadata(ctx context.Context, it *Item) error {
+	return s.updateMetadata(ctx, it, "")
+}
+
+func (s *Store) updateMetadata(ctx context.Context, it *Item, extra string, extraArgs ...any) error {
+	args := []any{
+		it.Title, SortTitle(it.Title), it.OriginalTitle, it.Year, it.Overview, it.RuntimeMin,
+		it.ReleaseDate, it.TMDBID, it.TVDBID, it.IMDBID, it.PosterPath, it.BackdropPath, it.LogoPath,
+		it.Tagline, it.ContentRating, it.Studio, it.Rating,
+		it.OriginalLanguage, it.ShowStatus, it.LastAired, it.NextAired,
+		it.MetadataState, it.MetadataState, it.MatchSuppressed, time.Now().Unix(),
+	}
+	args = append(args, extraArgs...)
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE items SET `+keepIfLocked("title")+`,
 			-- The sort title follows the title, unless either was set by the user.
@@ -228,13 +240,8 @@ func (s *Store) UpdateMetadata(ctx context.Context, it *Item) error {
 			`+keepIfLocked("poster")+`, `+keepIfLocked("backdrop")+`, `+keepIfLocked("logo")+`,
 			`+keepIfLocked("tagline")+`, `+keepIfLocked("content_rating")+`, `+keepIfLocked("studio")+`, rating = ?,
 			original_language = ?, show_status = ?, last_aired = ?, next_aired = ?,
-			metadata_state = ?, match_suppressed = CASE WHEN ? = 'matched' THEN 0 ELSE ? END, updated_at = ?
-		WHERE id = ? AND metadata_state <> 'locked'`,
-		it.Title, SortTitle(it.Title), it.OriginalTitle, it.Year, it.Overview, it.RuntimeMin,
-		it.ReleaseDate, it.TMDBID, it.TVDBID, it.IMDBID, it.PosterPath, it.BackdropPath, it.LogoPath,
-		it.Tagline, it.ContentRating, it.Studio, it.Rating,
-		it.OriginalLanguage, it.ShowStatus, it.LastAired, it.NextAired,
-		it.MetadataState, it.MetadataState, it.MatchSuppressed, time.Now().Unix(), it.ID)
+			metadata_state = ?, match_suppressed = CASE WHEN ? = 'matched' THEN 0 ELSE ? END, updated_at = ?`+extra+`
+		WHERE id = ? AND metadata_state <> 'locked'`, append(args, it.ID)...)
 	if err != nil {
 		return err
 	}

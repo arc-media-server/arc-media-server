@@ -12,6 +12,9 @@ import (
 )
 
 type metadataMaintenanceKey struct{}
+type episodeMetadataRetryKey struct{}
+
+const episodeMetadataRetryAfter = 24 * time.Hour
 
 func isMetadataMaintenance(ctx context.Context) bool {
 	value, _ := ctx.Value(metadataMaintenanceKey{}).(bool)
@@ -130,12 +133,24 @@ func (s *Scanner) maintain(ctx context.Context, libraryID int64) (err error) {
 		if err != nil {
 			return err
 		}
-		if !(unknown && age > time.Hour) && it.MetadataState != "pending" && synced != 0 && age <= resyncAfter && !(age > 24*time.Hour && next != "" && next <= time.Now().Format("2006-01-02")) {
+		today := time.Now().Format("2006-01-02")
+		var early map[string]store.EpisodeMetadataIssues
+		if age >= episodeMetadataRetryAfter {
+			early, err = s.store.EpisodeMetadataCandidates(ctx, it.ID, today)
+			if err != nil {
+				return err
+			}
+		}
+		if len(early) == 0 && !(unknown && age > time.Hour) && it.MetadataState != "pending" && synced != 0 && age <= resyncAfter && !(age > 24*time.Hour && next != "" && next <= today) {
 			return nil
 		}
 		// This updates metadata/order mappings using existing identity, not a file scan.
 		worked.Add(1)
-		if err := s.SyncSeriesMetadata(ctx, lib, it.ID, false); err != nil {
+		refreshCtx := ctx
+		if len(early) != 0 {
+			refreshCtx = context.WithValue(ctx, episodeMetadataRetryKey{}, early)
+		}
+		if err := s.SyncSeriesMetadata(refreshCtx, lib, it.ID, false); err != nil {
 			s.log.Warn("known show refresh failed", "title", it.Title, "err", err)
 			return err
 		}

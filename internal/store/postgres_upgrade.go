@@ -71,6 +71,14 @@ var postgresSteps = []postgresStep{
 		`CREATE INDEX watch_sync_baselines_profile ON watch_sync_baselines(profile_id)`,
 		`CREATE INDEX watch_sync_baselines_item ON watch_sync_baselines(item_id)`,
 	}},
+	{version: "0078_episode_refresh_retry", statements: []string{
+		`ALTER TABLE items ADD COLUMN episode_refresh_issues INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE items ADD COLUMN episode_refresh_attempted INTEGER NOT NULL DEFAULT 0`,
+		`UPDATE items SET episode_refresh_issues = 1
+WHERE kind = 'episode' AND metadata_state = 'matched'
+    AND LOWER(TRIM(title)) IN ('', 'tba', 'tba.', 'tbd', 'tbd.', 't.b.a.', 't.b.d.', 'to be announced', 'to be determined')`,
+		`CREATE INDEX items_episode_refresh_retry ON items(parent_id) WHERE kind = 'episode' AND metadata_state = 'matched' AND episode_refresh_issues <> episode_refresh_attempted`,
+	}},
 }
 
 type postgresSchema struct {

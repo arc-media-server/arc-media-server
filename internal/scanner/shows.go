@@ -435,6 +435,7 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 	}
 
 	itemFor := map[int64]string{}
+	early, _ := ctx.Value(episodeMetadataRetryKey{}).(map[string]store.EpisodeMetadataIssues)
 	currentWork(ctx).Update("Saving episodes", "Saving provider episode metadata")
 	currentWork(ctx).Progress(0, len(canonOrder))
 	for index, cid := range canonOrder {
@@ -471,7 +472,17 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 		} else {
 			ep.TMDBID, ep.TVDBID = cid, canonToOther[cid]
 		}
-		if err := s.store.UpdateMetadata(ctx, &ep); err != nil {
+		var issues store.EpisodeMetadataIssues
+		if e.PlaceholderTitle || metadata.EpisodeTitlePlaceholder(e.Title) {
+			issues |= store.EpisodePlaceholderTitle
+		}
+		if e.TitleFallback {
+			issues |= store.EpisodeTitleFallback
+		}
+		if e.OverviewFallback {
+			issues |= store.EpisodeOverviewFallback
+		}
+		if err := s.store.UpdateEpisodeMetadata(ctx, &ep, issues, early[itemID]); err != nil {
 			return err
 		}
 		// Episode information, including credits, follows the file-numbering provider.
