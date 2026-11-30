@@ -39,7 +39,7 @@ setup, code layout, build/test details and TV ordering gotchas; `ROADMAP.md` for
   build, the affected browser journeys (the full suite for broad changes). Full container
   verification is available on demand and required on release PR merges. Merging to `develop`
   publishes the development image. The release workflow on `main` verifies all packages before
-  publishing a version and moving `latest` (`docs/IMAGE-PUBLISHING.md`).
+  publishing a version and moving `release` and `latest` (`docs/IMAGE-PUBLISHING.md`).
 - **API:** after API changes run `go run ./tools/apidoc` (rewrites `docs/API.md`,
   `docs/openapi.json` and adds to `docs/api-v1-contract.txt`). Delete a contract line only for a
   deliberate break.
