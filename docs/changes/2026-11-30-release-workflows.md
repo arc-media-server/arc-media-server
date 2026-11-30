@@ -21,3 +21,10 @@
   the locally built historical image. [Container validation](https://github.com/arc-media-server/arc-media-server/actions/runs/46413368061)
 - Public GitHub Release creation and GHCR promotion were simulated. Native desktop checks ran on
   hosted runners.
+- Disposable PostgreSQL runtime, upgrade, recovery and parity checks passed after the download
+  test began waiting for server-side cleanup. The two slower startup and artwork fixtures passed
+  under the race detector after their waits were adjusted.
+- The earlier hosted race run exhausted the original 15-minute API package budget. Hosted Linux
+  verification is now split by suite, with a 25-minute per-package race budget. The wider browser
+  run exposed failures in the existing collection Arrange and adaptive-player Speed journeys.
+  The complete race and browser suites remain required for publication.
