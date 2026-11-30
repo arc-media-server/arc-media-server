@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+root="$(pwd)"
+scratch="$(mktemp -d)"
+mount_point="$scratch/mounted"
+mounted=false
+cleanup() {
+    if "$mounted"; then
+        hdiutil detach "$mount_point" || return
+    fi
+    rm -rf "$scratch"
+}
+trap cleanup EXIT
+
+stage="$scratch/stage"
+app="$stage/Arc Media Server.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$root/bin" "$mount_point"
+revision="$(git rev-parse HEAD)"
+for arch in amd64 arm64; do
+    CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath -ldflags "-X main.revision=$revision" \
+        -o "$scratch/ams-$arch" ./cmd/ams
+done
+lipo -create "$scratch/ams-amd64" "$scratch/ams-arm64" -output "$app/Contents/MacOS/ams"
+lipo -verify_arch x86_64 arm64 "$app/Contents/MacOS/ams"
+clang -arch x86_64 -arch arm64 -mmacosx-version-min=12.0 -framework Foundation \
+    tools/packaging/macos/launch.m -o "$app/Contents/MacOS/launch"
+install -m 755 'tools/packaging/macos/Start Arc.command' "$app/Contents/Resources/Start Arc.command"
+cp tools/packaging/macos/Info.plist "$app/Contents/"
+cp LICENSE "$app/Contents/Resources/"
+plutil -lint "$app/Contents/Info.plist"
+# Ad hoc signatures keep the universal binary runnable locally. Public distribution needs
+# Developer ID signing and notarisation with Apple credentials.
+codesign --sign - --force "$app/Contents/MacOS/ams"
+codesign --sign - --force "$app"
+codesign --verify --deep --strict "$app"
+
+ln -s /Applications "$stage/Applications"
+image="$root/bin/arc-media-server-macos-universal.dmg"
+hdiutil create -ov -volname 'Arc Media Server' -srcfolder "$stage" -format UDZO "$image"
+hdiutil attach -readonly -nobrowse -mountpoint "$mount_point" "$image"
+mounted=true
+installed="$scratch/Arc Media Server.app"
+ditto "$mount_point/Arc Media Server.app" "$installed"
+hdiutil detach "$mount_point"
+mounted=false
+codesign --verify --deep --strict "$installed"
+node tools/packaging/smoke.mjs "$installed/Contents/MacOS/ams"

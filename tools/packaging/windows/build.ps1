@@ -1,0 +1,39 @@
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+Set-Location (Join-Path $PSScriptRoot '../../..')
+
+$env:GOOS = 'windows'
+$env:GOARCH = 'amd64'
+$revision = git rev-parse HEAD
+go build -trimpath -ldflags "-X main.revision=$revision" -o bin/ams.exe ./cmd/ams
+
+$compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+if (!(Test-Path $compiler)) {
+    choco install innosetup --yes --no-progress
+}
+& $compiler tools/packaging/windows/arc.iss
+
+# Inno Setup installs through a child process and Wait includes its children.
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
+$install = Join-Path $scratch 'Arc install'
+$installer = Join-Path $PWD 'bin/arc-media-server-windows-x64.exe'
+try {
+    $result = Start-Process -FilePath $installer -ArgumentList @(
+        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=""$install"""
+    ) -Wait -PassThru
+    if ($result.ExitCode -ne 0) {
+        throw "Arc installer failed with exit code $($result.ExitCode)."
+    }
+    node tools/packaging/smoke.mjs (Join-Path $install 'ams.exe')
+} finally {
+    $uninstaller = Join-Path $install 'unins000.exe'
+    if (Test-Path $uninstaller) {
+        $result = Start-Process $uninstaller '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+        if ($result.ExitCode -ne 0 -or (Test-Path (Join-Path $install 'ams.exe'))) {
+            throw "Arc uninstaller failed with exit code $($result.ExitCode)."
+        }
+    }
+    if (Test-Path $scratch) {
+        Remove-Item -LiteralPath $scratch -Recurse -Force
+    }
+}

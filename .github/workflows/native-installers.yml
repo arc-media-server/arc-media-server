@@ -1,0 +1,55 @@
+name: Native installers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            runner: windows-2025
+            artifact: arc-media-server-windows-x64
+            extension: exe
+          - name: macOS universal
+            runner: macos-15
+            artifact: arc-media-server-macos-universal
+            extension: dmg
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the embedded web app
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Build, install and check the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/packaging/windows/build.ps1
+      - name: Build, mount and check the macOS disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash tools/packaging/macos/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}-${{ github.sha }}
+          path: bin/${{ matrix.artifact }}.${{ matrix.extension }}
+          if-no-files-found: error

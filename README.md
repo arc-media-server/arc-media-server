@@ -139,6 +139,11 @@ Connect these apps to your Arc server. Each repository has screenshots and insta
 
 The apps are in alpha, with availability and features varying by platform.
 
+## Running on Windows or macOS
+
+Build and download a test installer from GitHub Actions. See the
+[native installer instructions](docs/NATIVE-INSTALLERS.md).
+
 ## Running with Docker
 
 The image at `ghcr.io/arc-media-server/arc-media-server` supports amd64 and arm64 and includes
