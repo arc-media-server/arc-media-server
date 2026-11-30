@@ -101,7 +101,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      packages: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -123,22 +122,24 @@ jobs:
           cache-to: type=gha,scope=readiness,mode=max
       - name: Verify installation, read-only media, restore and persistence
         run: node tools/docker-smoke.mjs arc-readiness:local
-      - name: Sign in to read the previous tested image
-        uses: docker/login-action@v3
+      - name: Check out the pinned upgrade baseline
+        uses: actions/checkout@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Verify upgrade and full-directory rollback from previous image
-        # The older image the upgrade/rollback check starts from. It was published before the repository
-        # moved to the arc-media-server organisation, so it lives in the owner's personal package; the
-        # package grants this repository read access (docs/IMAGE-PUBLISHING.md). If that access is
-        # missing the pull fails and nothing is published: the gate never passes without the check.
-        env:
-          PREVIOUS_IMAGE: ghcr.io/jonzauk/arc-media-server:2a7029a1a0871a459424336146a9fdb73c107001
-        run: |
-          docker pull "$PREVIOUS_IMAGE"
-          node tools/docker-smoke.mjs arc-readiness:local "$PREVIOUS_IMAGE"
+          ref: 2a7029a1a0871a459424336146a9fdb73c107001
+          path: upgrade-baseline
+          persist-credentials: false
+      - name: Build the upgrade baseline locally
+        uses: docker/build-push-action@v6
+        with:
+          context: upgrade-baseline
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: arc-readiness:upgrade-baseline
+          cache-from: type=gha,scope=readiness-upgrade
+          cache-to: type=gha,scope=readiness-upgrade,mode=max
+      - name: Verify upgrade and full-directory rollback
+        run: node tools/docker-smoke.mjs arc-readiness:local arc-readiness:upgrade-baseline
   # Build once for both architectures. The publish job applies the selected verification policy.
   build:
     name: Build images

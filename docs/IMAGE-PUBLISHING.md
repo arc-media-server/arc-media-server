@@ -41,11 +41,6 @@ are published as `ghcr.io/arc-media-server/arc-media-server` (the name comes fro
 Images published before the move stay at `ghcr.io/jonzauk/arc-media-server`; nothing deletes or
 moves them.
 
-The upgrade/rollback check in full verification starts from a pinned older image,
-`ghcr.io/jonzauk/arc-media-server:2a7029a…`, so it tests a real upgrade across many changes. That
-package belongs to the owner's personal account, and the organisation's workflow can only read it
-once the package grants access: on GitHub, open the owner's profile → Packages →
-arc-media-server → Package settings → Manage Actions access → Add repository →
-`arc-media-server/arc-media-server`, role Read. Without that, full verification fails at
-"docker pull" and publishes nothing (the gate fails closed). Re-pointing the check at the first
-organisation image would avoid the step but would test a much smaller upgrade, so it was not done.
+The upgrade and rollback check rebuilds the pinned `2a7029a` source commit on the runner. That
+preserves the established migration baseline and lets the checks run without access to the
+historical image in the personal registry.
