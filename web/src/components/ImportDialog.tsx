@@ -279,7 +279,7 @@ function ChooseAccounts({ title, session: s, sync, onClose }: { title: string; s
 
 function ImportProgress() {
   const { t } = useTranslation('accessSettings');
-  const { data } = useQuery({ queryKey: ['activity'], queryFn: api.activity, refetchInterval: 1500 });
+  const { data } = useQuery({ queryKey: ['activity'], queryFn: () => api.activity(), refetchInterval: 1500 });
   const task = data?.running.find((tabId) => tabId.kind === 'import');
   const pct = task?.total ? Math.round(((task.done ?? 0) / task.total) * 100) : null;
   return (

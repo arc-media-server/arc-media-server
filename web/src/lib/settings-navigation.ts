@@ -16,6 +16,7 @@ export function settingsNavigation() {
   { label: i18n.t('common:settings.navigation.personal'), links: [{ id: 'profile', label: i18n.t('common:settings.navigation.yourProfile'), to: '/settings' }] },
   { label: i18n.t('common:settings.navigation.server'), links: [
     { id: 'general', label: i18n.t('common:settings.navigation.general'), to: '/settings?section=general' },
+    { id: 'activity', label: i18n.t('common:activity.history'), to: '/activity' },
     { id: 'dashboard', label: i18n.t('common:settings.navigation.dashboard'), to: '/dashboard' },
     { id: 'insights', label: i18n.t('common:settings.navigation.insights'), to: '/insights' },
     { id: 'health', label: i18n.t('common:settings.navigation.libraryHealth'), to: '/health' },

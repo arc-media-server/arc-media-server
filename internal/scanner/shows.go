@@ -208,7 +208,7 @@ func (s *Scanner) SyncSeriesMetadata(ctx context.Context, lib *store.Library, se
 	return s.syncSeriesMetadata(ctx, lib, seriesID, deep, false)
 }
 
-func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, seriesID string, deep, essential bool) error {
+func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, seriesID string, deep, essential bool) (err error) {
 	series, err := s.store.GetItem(ctx, seriesID)
 	if err != nil {
 		return err
@@ -225,6 +225,11 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 		ctx, finish = s.working(ctx, lib.ID, "Refreshing series", activityTitle(series.Title, series.Year), "Updating known metadata")
 		defer finish()
 	}
+	work := currentWork(ctx)
+	work.BeginMetadata(seriesID)
+	matched := false
+	defer func() { work.FinishMetadata(err, matched) }()
+	ctx = metadata.WithSeasonProgress(ctx, work.MetadataSeasons)
 	lib = forSeries(lib, series)
 	ctx = metadata.WithRegion(metadata.WithLanguage(ctx, lib.MetadataLanguage), lib.RatingRegion)
 	ctx = metadata.WithEssentialTV(ctx, "")
@@ -311,6 +316,7 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 		return s.store.SetMetadataState(ctx, series.ID, "unmatched")
 	}
 
+	matched = true
 	if err := s.validateProviderEpisodes(ctx, series.ID, lib.SourceOrdering, orderings); err != nil {
 		return err
 	}
@@ -456,11 +462,39 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 		currentKeys[episodeKey(series.ID, canon, cid)] = true
 	}
 
+	// Report the seasons as positioned by the selected file order. A single
+	// canonical episode can appear more than once in an order.
+	seasonFor := map[int64]int{}
+	seasonRemaining := map[int]int{}
+	for _, o := range orderings {
+		if o.Source != srcSource {
+			continue
+		}
+		for _, entry := range o.Entries {
+			id := entry.Episode.ID
+			if o.Provider() != canon {
+				id = otherToCanon[id]
+			}
+			if _, seen := seasonFor[id]; id != 0 && !seen {
+				seasonFor[id] = entry.Season
+				seasonRemaining[entry.Season]++
+			}
+		}
+	}
 	itemFor := map[int64]string{}
 	early, _ := ctx.Value(episodeMetadataRetryKey{}).(map[string]store.EpisodeMetadataIssues)
 	currentWork(ctx).Update("Saving episodes", "Saving provider episode metadata")
 	currentWork(ctx).Progress(0, len(canonOrder))
+	lastSeason := -1
 	for index, cid := range canonOrder {
+		season, placed := seasonFor[cid]
+		if placed && season != lastSeason {
+			work.MetadataSeasons(srcSource, []int{season})
+			lastSeason = season
+		} else if !placed && lastSeason != -1 {
+			work.MetadataSeasons(srcSource, nil)
+			lastSeason = -1
+		}
 		e := canonEps[cid]
 		key := episodeKey(series.ID, canon, cid)
 		if fk, ok := sourcePos[cid]; ok {
@@ -509,8 +543,15 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 		}
 
 		itemFor[cid] = itemID
-		currentWork(ctx).Progress(index+1, len(canonOrder))
+		if placed {
+			seasonRemaining[season]--
+			if seasonRemaining[season] == 0 {
+				work.MetadataSeasonFinished(srcSource, season)
+			}
+		}
+		work.Progress(index+1, len(canonOrder))
 	}
+	work.MetadataSeasons(srcSource, nil)
 
 	// Resolve TVDB aired placement hints to stable identities, not display numbers.
 	// Partial/essential fetches without aired data retain the previous hint set.

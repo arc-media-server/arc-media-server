@@ -3217,6 +3217,60 @@
         ],
         "type": "object"
       },
+      "MetadataEvent": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "order": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "season": {
+            "type": "integer"
+          },
+          "series_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "id",
+          "outcome",
+          "series_id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "MetadataProgress": {
+        "properties": {
+          "order": {
+            "type": "string"
+          },
+          "seasons": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "series_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "series_id"
+        ],
+        "type": "object"
+      },
       "MissingAsset": {
         "properties": {
           "language": {
@@ -3305,6 +3359,9 @@
           },
           "id": {
             "type": "integer"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/MetadataProgress"
           },
           "stage": {
             "type": "string"
@@ -5912,14 +5969,37 @@
   "paths": {
     "/activity": {
       "get": {
-        "description": "Lists what the server is doing now, and what it finished recently (newest first).\n\nWho may call it: **admin**.",
+        "description": "Lists what the server is doing now, and what it finished recently (newest first). history=1 also returns the latest metadata milestones.\n\nWho may call it: **admin**.",
         "operationId": "getActivity",
+        "parameters": [
+          {
+            "description": "Include the most recent show and season metadata milestones since the server started.",
+            "in": "query",
+            "name": "history",
+            "required": false,
+            "schema": {
+              "default": "0",
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string",
+              "x-arc-logical-type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "properties": {
+                    "metadata_history": {
+                      "items": {
+                        "$ref": "#/components/schemas/MetadataEvent"
+                      },
+                      "type": "array"
+                    },
                     "recent": {
                       "items": {
                         "$ref": "#/components/schemas/Task"

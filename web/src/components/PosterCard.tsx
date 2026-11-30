@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Check } from 'lucide-react';
 import { CardActions, CardScrim, selectCircle, type CardHover } from './CardActions';
@@ -30,6 +30,7 @@ export interface CardOverrides {
   href?: string;
   /** Progress to show instead of the item's own (none for a season). */
   progress?: number;
+  posterOverlay?: ReactNode;
 }
 
 /**
@@ -75,6 +76,7 @@ export function PosterCard({
         {overrides?.count ? <CountBadge count={overrides.count.value} label={overrides.count.label} /> : !overrides?.noBadge && <WatchBadge item={item} state={overrides?.badge} />}
         <ProgressBar value={overrides?.progress ?? progressOf(item)} />
         {onSelect && <SelectMark selected={!!selected} />}
+        {overrides?.posterOverlay}
       </div>
       <div className="mt-2.5 px-0.5">
         <p className="truncate text-[13px] font-medium leading-tight text-foreground">{title}</p>

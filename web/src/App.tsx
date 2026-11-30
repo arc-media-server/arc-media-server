@@ -15,6 +15,7 @@ import { SeasonPage } from './pages/Season';
 import { SearchPage } from './pages/Search';
 import { HealthPage } from './pages/Health';
 import { BackupsPage } from './pages/Backups';
+import { ActivityHistoryPage } from './pages/ActivityHistory';
 import { DashboardPage } from './pages/Dashboard';
 import { InsightsPage } from './pages/Insights';
 import { WatchlistPage } from './pages/Watchlist';
@@ -68,6 +69,7 @@ export function App() {
               <Route path="/health" element={<HealthPage />} />
               <Route path="/backups" element={<BackupsPage />} />
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/activity" element={<ActivityHistoryPage />} />
               <Route path="/insights" element={<InsightsPage />} />
               <Route path="/libraries" element={<LibrariesPage />} />
               <Route path="/settings" element={<SettingsPage />} />

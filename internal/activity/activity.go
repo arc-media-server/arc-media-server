@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,12 +39,13 @@ type Task struct {
 // Operation is one active title/file within a task. Detail contains a filename or
 // short explanation, not a full media path or provider response.
 type Operation struct {
-	ID      int64  `json:"id"`
-	Stage   string `json:"stage"`
-	Subject string `json:"subject"`
-	Detail  string `json:"detail,omitempty"`
-	Done    int    `json:"done,omitempty"`
-	Total   int    `json:"total,omitempty"`
+	ID       int64             `json:"id"`
+	Stage    string            `json:"stage"`
+	Subject  string            `json:"subject"`
+	Detail   string            `json:"detail,omitempty"`
+	Done     int               `json:"done,omitempty"`
+	Total    int               `json:"total,omitempty"`
+	Metadata *MetadataProgress `json:"metadata,omitempty"`
 }
 
 // Tracker holds the running tasks and the last few finished ones. A nil Tracker tracks nothing.
@@ -54,6 +56,7 @@ type Tracker struct {
 	nextOperation int64
 	running       []*Task
 	recent        []Task
+	metadata      []MetadataEvent
 	cancels       map[int64]func()
 }
 
@@ -296,7 +299,14 @@ func (t *Tracker) Snapshot() (running, recent []Task) {
 	defer t.mu.Unlock()
 	for _, r := range t.running {
 		copy := *r
-		copy.Current = append([]Operation(nil), r.Current...)
+		copy.Current = slices.Clone(r.Current)
+		for i := range copy.Current {
+			if progress := copy.Current[i].Metadata; progress != nil {
+				metadata := *progress
+				metadata.Seasons = slices.Clone(progress.Seasons)
+				copy.Current[i].Metadata = &metadata
+			}
+		}
 		running = append(running, copy)
 	}
 	return running, append(recent, t.recent...)

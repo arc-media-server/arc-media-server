@@ -23,14 +23,19 @@ func ServeOpenAPIDocument(w http.ResponseWriter, _ *http.Request) {
 }
 
 // getActivity: GET /api/activity (admin) lists what the server is doing now, and what it finished
-// recently (newest first).
+// recently (newest first). history=1 also returns the latest metadata milestones.
 func (s *Server) getActivity(w http.ResponseWriter, r *http.Request) {
 	running, recent := s.activity.Snapshot()
+	var history []activity.MetadataEvent
+	if r.URL.Query().Get("history") == "1" {
+		history = s.activity.MetadataHistory()
+	}
 	writeJSON(w, http.StatusOK, struct {
-		Running   []activity.Task     `json:"running"`
-		Recent    []activity.Task     `json:"recent"`
-		Scheduled []background.Status `json:"scheduled,omitempty"`
-	}{running, recent, s.scheduled(r)})
+		Running         []activity.Task          `json:"running"`
+		Recent          []activity.Task          `json:"recent"`
+		Scheduled       []background.Status      `json:"scheduled,omitempty"`
+		MetadataHistory []activity.MetadataEvent `json:"metadata_history,omitempty"`
+	}{running, recent, s.scheduled(r), history})
 }
 
 // getMaintenance: GET /api/maintenance lists the scheduled tasks in Settings › Maintenance: each
