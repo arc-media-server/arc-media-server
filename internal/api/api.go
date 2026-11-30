@@ -141,6 +141,7 @@ type Server struct {
 	remote           *remote.Service
 	stats            *sysstats.Collector
 	imports          importSessions
+	importSync       importSyncState
 	links            linkCodes
 	limiter          *auth.Limiter
 	setupMu          sync.Mutex
@@ -190,6 +191,11 @@ func New(d Deps) http.Handler {
 		s.events = events.New()
 	}
 	s.wireWatchNotify()
+	s.importSync.wake = make(chan struct{}, 1)
+	s.importSync.pending = make(map[string]bool)
+	if d.WorkContext != nil {
+		s.launchWork(s.importSyncLoop)
+	}
 
 	// Anyone: signing in.
 	mux.HandleFunc("GET /api/health", s.health)
@@ -279,6 +285,10 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/imports/{id}", admin(s.getImport))
 	mux.HandleFunc("POST /api/imports/{id}/server", admin(s.chooseImportServer))
 	mux.HandleFunc("POST /api/imports/{id}/run", admin(s.runImport))
+	mux.HandleFunc("POST /api/imports/{id}/sync", admin(s.createImportSync))
+	mux.HandleFunc("GET /api/import-sync", admin(s.listImportSync))
+	mux.HandleFunc("POST /api/import-sync/{id}", admin(s.controlImportSync))
+	mux.HandleFunc("DELETE /api/import-sync/{id}", admin(s.deleteImportSync))
 	mux.HandleFunc("POST /api/items/bulk", admin(s.editItems))
 	mux.HandleFunc("POST /api/items/merge", admin(s.mergeItems))
 	mux.HandleFunc("POST /api/items/{id}/split", admin(s.splitItem))

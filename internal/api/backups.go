@@ -38,7 +38,19 @@ func (s *Server) restoreBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	if err := s.backups.Restore(r.Context(), r.PathValue("name")); err != nil {
+	state := &s.importSync
+	if !state.execution.TryLock() {
+		writeError(w, http.StatusConflict, "wait for watch sync to finish or pause it before restoring a backup")
+		return
+	}
+	defer state.execution.Unlock()
+	state.mu.Lock()
+	err := s.backups.Restore(r.Context(), r.PathValue("name"))
+	if err == nil {
+		clear(state.pending)
+	}
+	state.mu.Unlock()
+	if err != nil {
 		if errors.Is(err, backup.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "backup not found")
 			return

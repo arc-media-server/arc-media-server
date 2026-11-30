@@ -72,6 +72,9 @@ func (j *Jellyfin) do(ctx context.Context, method, path string, q url.Values, bo
 	case resp.StatusCode/100 != 2:
 		return fmt.Errorf("Jellyfin: %s", resp.Status)
 	}
+	if out == nil {
+		return nil
+	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
@@ -128,7 +131,7 @@ type jellyfinItem struct {
 	ParentIndexNumber *int              `json:"ParentIndexNumber"`
 	IndexNumber       *int              `json:"IndexNumber"`
 	ProviderIDs       map[string]string `json:"ProviderIds"`
-	UserData          struct {
+	UserData          *struct {
 		PlaybackPositionTicks int64  `json:"PlaybackPositionTicks"`
 		PlayCount             int    `json:"PlayCount"`
 		Played                bool   `json:"Played"`
@@ -159,8 +162,8 @@ func (j *Jellyfin) items(ctx context.Context, userID, types, filter string) ([]j
 func (j *Jellyfin) pages(ctx context.Context, path string, base url.Values) ([]jellyfinItem, error) {
 	const page = 1000
 	var all []jellyfinItem
-	for start := 0; ; start += page {
-		q := url.Values{"Fields": {"ProviderIds"}, "StartIndex": {strconv.Itoa(start)}, "Limit": {strconv.Itoa(page)}, "EnableImages": {"false"}}
+	for {
+		q := url.Values{"Fields": {"ProviderIds"}, "StartIndex": {strconv.Itoa(len(all))}, "Limit": {strconv.Itoa(page)}, "EnableImages": {"false"}}
 		for k, v := range base {
 			q[k] = v
 		}
@@ -172,7 +175,14 @@ func (j *Jellyfin) pages(ctx context.Context, path string, base url.Values) ([]j
 			return nil, err
 		}
 		all = append(all, res.Items...)
-		if len(res.Items) < page || len(all) >= res.TotalRecordCount {
+		if total := res.TotalRecordCount; total > 0 {
+			if len(all) >= total {
+				return all, nil
+			}
+			if len(res.Items) == 0 {
+				return nil, errors.New("Jellyfin returned an incomplete library page")
+			}
+		} else if len(res.Items) < page {
 			return all, nil
 		}
 	}
@@ -202,7 +212,7 @@ func (j *Jellyfin) Entries(ctx context.Context, account Account, progress func(s
 	seen := map[string]bool{}
 	var out []Entry
 	for _, it := range append(played, resumable...) {
-		if seen[it.ID] {
+		if seen[it.ID] || it.UserData == nil {
 			continue
 		}
 		seen[it.ID] = true

@@ -74,6 +74,13 @@ and skip intros and credits. Codec, HDR and casting support depend on the browse
 watchlist and recommendations. Kids' profiles only see what suits them, and friends can join with
 an invite link and see only the libraries you share.
 
+**Try Arc alongside Plex or Jellyfin.** In **Settings → Libraries & metadata → Import and sync**, use **Import…**
+for a one-time copy or **Set up sync** to preview ongoing watched-status sync. Link an existing
+Arc household profile to the Plex server owner's account or to each Jellyfin account you want
+to sync. After you enable sync, watched and unwatched changes go both ways for matching movies
+and episodes. Saved resume points are protected, and the settings show how many titles Arc
+could match and which changes were skipped. Pause or disconnect at any time.
+
 **🔍 A library you can repair.** Unmatched titles and unplaced episodes remain accessible.
 Missing files are reported in Library Health, with their records and watch history retained;
 unavailable media is excluded from normal playable listings.
