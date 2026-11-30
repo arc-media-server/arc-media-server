@@ -52,7 +52,7 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 
 ## Endpoints
 
-230 endpoints, grouped by the first part of their path. **Who** is who may call it: `anyone`, any signed-in `profile`, or the `admin` profile.
+234 endpoints, grouped by the first part of their path. **Who** is who may call it: `anyone`, any signed-in `profile`, or the `admin` profile.
 
 ### activity
 
@@ -211,6 +211,14 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 |---|---|---|---|
 | GET | `/api/identity` | profile | Returns this server's persistent identity and friendly name. Requires a selected profile. Rename through PATCH /settings {"server_name":"Living room"}. A database restore preserves its identity; independently running cloned servers must not be treated as a single instance. IDs do not establish trust or provide remote discovery. |
 
+### import-sync
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| GET | `/api/import-sync` | admin | Lists ongoing Plex and Jellyfin connections, their profile mappings and current or last sync outcome. |
+| POST | `/api/import-sync/{id}` | admin | {"action":"enable"\|"pause"\|"run"\|"preview"} enables periodic sync, pauses it, or queues one preview or sync. |
+| DELETE | `/api/import-sync/{id}` | admin | Removes the credential and sync baseline for this connection. |
+
 ### imports
 
 | Method | Path | Who | What it does |
@@ -219,6 +227,7 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 | GET | `/api/imports/{id}` | admin | While signing in to Plex, each look checks whether the person has approved Arc yet. |
 | POST | `/api/imports/{id}/server` | admin | {"server_id"} connects to a Plex server. |
 | POST | `/api/imports/{id}/run` | admin | {"profiles": {"<account id>": "<profile id>" \| "new" \| ""}} imports each chosen account into its profile ("new" makes a profile named after it). |
+| POST | `/api/imports/{id}/sync` | admin | {"profiles":{"source-account":"arc-profile"}} saves an authenticated import connection and queues a read-only watched-status preview. |
 
 ### invites
 

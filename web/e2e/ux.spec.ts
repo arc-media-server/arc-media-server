@@ -213,7 +213,7 @@ test('settings groups expose labelled controls and persistent desktop and mobile
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/settings?section=library');
   const nav = page.getByRole('navigation', { name: 'Settings sections' });
-  await expect(page.getByRole('heading', { name: 'Import from another server', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Import and sync', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toHaveCount(0);
   await nav.getByRole('link', { name: 'General', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Server name', exact: true })).toBeVisible();
@@ -229,14 +229,14 @@ test('settings groups expose labelled controls and persistent desktop and mobile
   // FFmpeg and ffprobe are found automatically here, so Media tools has nothing to show.
   await expect(page.getByRole('heading', { name: 'Media tools', exact: true })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'Media tools', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Import from another server', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Import and sync', exact: true })).toHaveCount(0);
   await page.getByRole('heading', { name: 'Video conversion', exact: true }).scrollIntoViewIfNeeded();
   await expect(page.getByRole('heading', { name: 'Video conversion', exact: true })).toBeInViewport();
   await expect(playback).toBeInViewport();
   await expect(page.getByRole('combobox', { name: 'Simultaneous video conversions', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('settings-desktop.png') });
   await page.goBack(); // Group selection participates in browser history.
-  await expect(page.getByRole('heading', { name: 'Import from another server', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Import and sync', exact: true })).toBeVisible();
   for (const group of ['profile', 'library', 'playback', 'access', 'maintenance']) {
     await page.goto('/settings?section=' + group);
     const selects = page.locator('main select:visible');
@@ -254,7 +254,7 @@ test('settings groups expose labelled controls and persistent desktop and mobile
   const a = await label.boundingBox(), b = await spoiler.boundingBox();
   expect(b!.x).toBeGreaterThan(a!.x + a!.width);
   await selector.selectOption('library');
-  await expect(page.getByRole('heading', { name: 'Import from another server', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Import and sync', exact: true })).toBeVisible();
   await page.reload(); await expect(selector).toHaveValue('library');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('settings-mobile.png'), fullPage: true });

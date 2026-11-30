@@ -68,6 +68,9 @@ func plexDo(client *http.Client, req *http.Request, out any) error {
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("Plex: %s", resp.Status)
 	}
+	if out == nil {
+		return nil
+	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
@@ -179,15 +182,17 @@ type Plex struct {
 	// The signed-in plex.tv account's token: its watchlist is kept on plex.tv, not the server.
 	accountToken string
 
-	once  sync.Once
-	items map[string]plexItem // by ratingKey, loaded once and shared by every account
-	err   error
+	strictCatalog bool
+	once          sync.Once
+	items         map[string]plexItem // by ratingKey, loaded once and shared by every account
+	err           error
 }
 
 type plexItem struct {
-	title string
-	ref   store.ImportRef
-	watch store.ImportedWatch
+	title   string
+	ref     store.ImportRef
+	watch   store.ImportedWatch
+	edition string
 }
 
 // ConnectPlex finds a connection to the server that works.
@@ -260,6 +265,7 @@ type plexMeta struct {
 	RatingKey            string  `json:"ratingKey"`
 	Type                 string  `json:"type"`
 	Title                string  `json:"title"`
+	Edition              string  `json:"editionTitle"`
 	GrandparentTitle     string  `json:"grandparentTitle"`
 	GrandparentRatingKey string  `json:"grandparentRatingKey"`
 	ParentIndex          int     `json:"parentIndex"`
@@ -325,8 +331,8 @@ func (m plexMeta) ids() (tmdb, tvdb int64, imdb string, season, episode int) {
 func (p *Plex) list(ctx context.Context, path string, q url.Values, progress func(int)) ([]plexMeta, error) {
 	const page = 500
 	var all []plexMeta
-	for start := 0; ; start += page {
-		q.Set("X-Plex-Container-Start", strconv.Itoa(start))
+	for {
+		q.Set("X-Plex-Container-Start", strconv.Itoa(len(all)))
 		q.Set("X-Plex-Container-Size", strconv.Itoa(page))
 		var res struct {
 			MediaContainer struct {
@@ -341,7 +347,14 @@ func (p *Plex) list(ctx context.Context, path string, q url.Values, progress fun
 		if progress != nil {
 			progress(len(all))
 		}
-		if len(res.MediaContainer.Metadata) < page || (res.MediaContainer.TotalSize > 0 && len(all) >= res.MediaContainer.TotalSize) {
+		if total := res.MediaContainer.TotalSize; total > 0 {
+			if len(all) >= total {
+				return all, nil
+			}
+			if len(res.MediaContainer.Metadata) == 0 {
+				return nil, errors.New("Plex returned an incomplete library page")
+			}
+		} else if len(res.MediaContainer.Metadata) < page {
 			return all, nil
 		}
 	}
@@ -375,9 +388,14 @@ func (p *Plex) load(ctx context.Context, progress func(string)) error {
 					return
 				}
 				for _, m := range movies {
-					tmdb, _, imdb, _, _ := m.ids()
-					p.items[m.RatingKey] = plexItem{title: m.Title, ref: store.ImportRef{Kind: "movie", TMDB: tmdb, IMDB: imdb},
-						watch: m.watch()}
+					tmdb, tvdb, imdb, _, _ := m.ids()
+					if _, exists := p.items[m.RatingKey]; p.strictCatalog && exists {
+						p.err = errors.New("Plex returned a duplicate library item")
+						return
+					}
+					// TVDB is usable for sync, while the one-time movie importer uses TMDB/IMDb.
+					p.items[m.RatingKey] = plexItem{title: m.Title, ref: store.ImportRef{Kind: "movie", TMDB: tmdb, TVDB: tvdb, IMDB: imdb},
+						watch: m.watch(), edition: m.Edition}
 				}
 			case "show":
 				shows, err := p.list(ctx, path, url.Values{"type": {"2"}, "includeGuids": {"1"}}, count)
@@ -405,9 +423,16 @@ func (p *Plex) load(ctx context.Context, progress func(string)) error {
 					}
 					// An old-style episode guid names its show's TheTVDB id rather than its own.
 					if mm := legacyGUIDRe.FindStringSubmatch(e.LegacyGUID); mm != nil && mm[1] == "thetvdb" && mm[3] != "" {
-						ref.SeriesTVDB, ref.TVDB = parseID(mm[2]), 0
+						ref.SeriesTVDB = parseID(mm[2])
+						if !p.strictCatalog {
+							ref.TVDB = 0
+						}
 					}
 					title := e.GrandparentTitle + " " + fmt.Sprintf("S%02dE%02d", e.ParentIndex, e.Index)
+					if _, exists := p.items[e.RatingKey]; p.strictCatalog && exists {
+						p.err = errors.New("Plex returned a duplicate library item")
+						return
+					}
 					p.items[e.RatingKey] = plexItem{title: title, ref: ref, watch: e.watch()}
 				}
 			}

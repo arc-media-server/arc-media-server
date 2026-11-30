@@ -2,20 +2,20 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ChevronDown, ExternalLink, Loader2, Server } from 'lucide-react';
-import { api, type ImportSession } from '@/lib/api';
+import { api, type ImportSession, type ImportSource } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { inputClass } from '@/components/ui/field';
 
 /** Bring watch history over from Plex or Jellyfin. */
-export function ImportDialog({ source, open, onOpenChange }: { source: 'plex' | 'jellyfin'; open: boolean; onOpenChange: (o: boolean) => void }) {
-  return <Dialog open={open} onOpenChange={onOpenChange}>{open && <ImportFlow source={source} onClose={() => onOpenChange(false)} />}</Dialog>;
+export function ImportDialog({ source, sync = false, open, onOpenChange }: { source: ImportSource; sync?: boolean; open: boolean; onOpenChange: (o: boolean) => void }) {
+  return <Dialog open={open} onOpenChange={onOpenChange}>{open && <ImportFlow source={source} sync={sync} onClose={() => onOpenChange(false)} />}</Dialog>;
 }
 
 const sourceName = { plex: 'Plex', jellyfin: 'Jellyfin' };
 
-function ImportFlow({ source, onClose }: { source: 'plex' | 'jellyfin'; onClose: () => void }) {
+function ImportFlow({ source, sync, onClose }: { source: ImportSource; sync: boolean; onClose: () => void }) {
   const { t } = useTranslation('accessSettings');
   const qc = useQueryClient();
   const [id, setId] = useState<string | null>(null);
@@ -33,14 +33,16 @@ function ImportFlow({ source, onClose }: { source: 'plex' | 'jellyfin'; onClose:
     }
   }, [s?.stage, qc]);
 
-  const title = t('accessSettings:importDialog.fromSource', { source: sourceName[source] });
-  const description = source === 'plex' ? t('accessSettings:importDialog.plexDescription') : t('accessSettings:importDialog.jellyfinDescription');
+  const title = sync
+    ? t('accessSettings:importSync.fromSource', { source: sourceName[source] })
+    : t('accessSettings:importDialog.fromSource', { source: sourceName[source] });
+  const description = sync ? t('accessSettings:importSync.connectDescription') : source === 'plex' ? t('accessSettings:importDialog.plexDescription') : t('accessSettings:importDialog.jellyfinDescription');
 
   if (!s) {
     return source === 'plex' ? (
-      <PlexStart title={title} description={description} onStarted={(sess) => (qc.setQueryData(['import', sess.id], sess), setId(sess.id))} />
+      <PlexStart title={title} sync={sync} description={description} onStarted={(sess) => (qc.setQueryData(['import', sess.id], sess), setId(sess.id))} />
     ) : (
-      <JellyfinStart title={title} description={description} onStarted={(sess) => (qc.setQueryData(['import', sess.id], sess), setId(sess.id))} />
+      <JellyfinStart title={title} sync={sync} description={description} onStarted={(sess) => (qc.setQueryData(['import', sess.id], sess), setId(sess.id))} />
     );
   }
   switch (s.stage) {
@@ -61,7 +63,7 @@ function ImportFlow({ source, onClose }: { source: 'plex' | 'jellyfin'; onClose:
     case 'choose_server':
       return <ChooseServer title={title} session={s} />;
     case 'choose_accounts':
-      return <ChooseAccounts title={title} session={s} />;
+      return <ChooseAccounts title={title} session={s} sync={sync} onClose={onClose} />;
     case 'running':
       return (
         <DialogContent title={title} description={t("accessSettings:importDialog.thisRunsInThe")} footer={<CloseButton label={t("accessSettings:importDialog.close")} />}>
@@ -82,14 +84,14 @@ function CloseButton({ label }: { label?: string }) {
   );
 }
 
-function PlexStart({ title, description, onStarted }: { title: string; description: string; onStarted: (s: ImportSession) => void }) {
+function PlexStart({ title, description, sync, onStarted }: { title: string; description: string; sync: boolean; onStarted: (s: ImportSession) => void }) {
   const { t } = useTranslation('accessSettings');
   const start = useMutation({
     mutationFn: async () => {
       // Open the tab straight away so the browser doesn't block it, then point it at Plex.
       const tab = window.open('about:blank', '_blank');
       try {
-        const s = await api.startImport({ source: 'plex' });
+        const s = await api.startImport({ source: 'plex', sync });
         if (tab && s.auth_url) tab.location.href = s.auth_url;
         return s;
       } catch (e) {
@@ -113,16 +115,17 @@ function PlexStart({ title, description, onStarted }: { title: string; descripti
       }
     >
       <p className="pb-2 text-sm text-muted">{t("accessSettings:importDialog.plexOpensInA")}</p>
+      {sync && <p className="pb-2 text-sm text-muted">{t('accessSettings:importSync.plexOwnerOnly')}</p>}
     </DialogContent>
   );
 }
 
-function JellyfinStart({ title, description, onStarted }: { title: string; description: string; onStarted: (s: ImportSession) => void }) {
+function JellyfinStart({ title, description, sync, onStarted }: { title: string; description: string; sync: boolean; onStarted: (s: ImportSession) => void }) {
   const { t } = useTranslation('accessSettings');
   const [url, setUrl] = useState('http://localhost:8096');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const start = useMutation({ mutationFn: () => api.startImport({ source: 'jellyfin', url, username, password }), onSuccess: onStarted });
+  const start = useMutation({ mutationFn: () => api.startImport({ source: 'jellyfin', url, username, password, sync }), onSuccess: onStarted });
   return (
     <DialogContent
       title={title}
@@ -199,25 +202,40 @@ function ChooseServer({ title, session: s }: { title: string; session: ImportSes
   );
 }
 
-function ChooseAccounts({ title, session: s }: { title: string; session: ImportSession }) {
+function ChooseAccounts({ title, session: s, sync, onClose }: { title: string; session: ImportSession; sync: boolean; onClose: () => void }) {
   const { t } = useTranslation('accessSettings');
   const qc = useQueryClient();
   const profiles = useQuery({ queryKey: ['profiles'], queryFn: api.profiles });
   const [choice, setChoice] = useState<Record<string, string>>(() =>
     Object.fromEntries((s.accounts ?? []).map((a) => [a.id, a.suggested_profile ?? ''])),
   );
-  const run = useMutation({ mutationFn: () => api.runImport(s.id, choice), onSuccess: (n) => qc.setQueryData(['import', s.id], n) });
+  const run = useMutation({
+    mutationFn: async () => sync
+      ? api.createImportSync(s.id, Object.fromEntries(Object.entries(choice).filter(([, profile]) => profile)))
+      : api.runImport(s.id, choice),
+    onSuccess: (n) => {
+      if (n) {
+        qc.setQueryData(['import', s.id], n);
+      } else {
+        void qc.invalidateQueries({ queryKey: ['import-sync'] });
+        onClose();
+      }
+    },
+  });
   const chosen = Object.values(choice).filter(Boolean).length;
+  const eligible = profiles.data?.filter((p) => !sync || !p.is_friend);
+  const unique = new Set(Object.values(choice).filter(Boolean));
+  const invalid = sync && (unique.size !== chosen || [...unique].some((id) => !eligible?.some((p) => p.id === id)));
   return (
     <DialogContent
       title={title}
-      description={s.server ? t('accessSettings:importDialog.accountsFromServer', { server: s.server }) : t('accessSettings:importDialog.accountsDescription')}
+      description={sync ? t('accessSettings:importSync.accountsDescription') : s.server ? t('accessSettings:importDialog.accountsFromServer', { server: s.server }) : t('accessSettings:importDialog.accountsDescription')}
       footer={
         <>
           {run.error && <p className="mr-auto text-sm text-warning">{run.error.message}</p>}
           <CloseButton />
-          <Button variant="primary" disabled={!chosen || run.isPending} onClick={() => run.mutate()}>
-            {run.isPending && <Loader2 className="animate-spin" />} {chosen > 0 ? t('accessSettings:importDialog.importCount', { count: chosen }) : t('accessSettings:importDialog.import')}
+          <Button variant="primary" disabled={!chosen || invalid || run.isPending} onClick={() => run.mutate()}>
+            {run.isPending && <Loader2 className="animate-spin" />} {sync ? t('accessSettings:importSync.preview') : chosen > 0 ? t('accessSettings:importDialog.importCount', { count: chosen }) : t('accessSettings:importDialog.import')}
           </Button>
         </>
       }
@@ -227,19 +245,20 @@ function ChooseAccounts({ title, session: s }: { title: string; session: ImportS
           <div key={a.id} className="flex items-center gap-3 rounded-xl bg-surface-2/50 px-3 py-2.5 ring-1 ring-border">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{a.name}</p>
-              {s.source === 'plex' && (
+              {s.source === 'plex' && !sync && (
                 <p className="text-xs text-subtle">{a.owner ? t("accessSettings:importDialog.watchedResumePointsRatings") : t("accessSettings:importDialog.watchedAndHistory")}</p>
               )}
             </div>
-            <div className="relative w-52 shrink-0">
+            <div className="relative w-2/5 min-w-24 max-w-52 shrink-0">
               <select
+                aria-label={a.name}
                 value={choice[a.id] ?? ''}
                 onChange={(e) => setChoice((c) => ({ ...c, [a.id]: e.target.value }))}
                 className={cn(inputClass, 'h-9 appearance-none pr-8 text-sm')}
               >
-                <option value="">{t("accessSettings:importDialog.donTImport")}</option>
-                <option value="new">{t('accessSettings:importDialog.namedProfile', { name: a.name })}</option>
-                {profiles.data?.map((p) => (
+                <option value="">{sync ? t("accessSettings:importSync.skipAccount") : t("accessSettings:importDialog.donTImport")}</option>
+                {!sync && <option value="new">{t('accessSettings:importDialog.namedProfile', { name: a.name })}</option>}
+                {eligible?.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
@@ -249,7 +268,8 @@ function ChooseAccounts({ title, session: s }: { title: string; session: ImportS
             </div>
           </div>
         ))}
-        {s.source === 'plex' && (
+        {invalid && eligible && <p className="pt-1 text-xs text-warning">{t('accessSettings:importSync.uniqueProfiles')}</p>}
+        {s.source === 'plex' && !sync && (
           <p className="pt-1 text-xs text-subtle">{t("accessSettings:importDialog.plexOnlyLetsArc")}</p>
         )}
       </div>

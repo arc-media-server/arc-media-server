@@ -176,6 +176,9 @@ func (s *Store) RestoreFrom(ctx context.Context, path string) error {
 	if err := s.migrate(ctx); err != nil {
 		return err
 	}
+	if err := s.resetRestoredWatchSync(ctx); err != nil {
+		return err
+	}
 	// Match normal startup: older backups may predate the derived parental ages,
 	// and rating interpretation may have changed since the backup was written.
 	return s.syncMinAges(ctx)

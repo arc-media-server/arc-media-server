@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Copy, ExternalLink, FolderOpen, Loader2, XCircle } from 'lucide-react';
-import { api, type RemoteStatus, type ServerSettings, type SubtitleMode, type SubtitleStyle, type Theme } from '@/lib/api';
+import { api, type ImportSource, type RemoteStatus, type ServerSettings, type SubtitleMode, type SubtitleStyle, type Theme } from '@/lib/api';
 import { subtitleLook } from '@/components/Player';
 import * as fmt from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -17,6 +17,7 @@ import { ErrorState, ErrorNotice, Page, PageHeader } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { ImportDialog } from '@/components/ImportDialog';
+import { ImportSyncStatus, useImportSync } from '@/components/ImportSync';
 import { qualities, qualityName } from '@/lib/playback';
 import { Webhooks } from '@/components/Webhooks';
 import { EmptyTrashControl, EmptyTrashAllButton } from '@/components/EmptyTrashTask';
@@ -279,7 +280,6 @@ function ServerSettings() {
     rechecked.current = true;
     detect.mutate();
   }, [transcoderState, detect]);
-  const [importing, setImporting] = useState<'plex' | 'jellyfin' | null>(null);
   const update = useMutation({
     mutationFn: (patch: Patch) => api.updateSettings(patch),
     onSuccess: (s) => {
@@ -389,12 +389,7 @@ function ServerSettings() {
           </Section>
 
           <Section sectionKey="Moving in" title={t("serverSettings:settings.movingIn")} hint={t("serverSettings:settings.bringEveryoneSWatch")}>
-            <Row label={t("serverSettings:settings.plex")} description={t("serverSettings:settings.watchedStatusResumePoints")}>
-              <Button variant="secondary" size="sm" onClick={() => setImporting('plex')}>{t("serverSettings:settings.import")}</Button>
-            </Row>
-            <Row label={t("serverSettings:settings.jellyfin")} description={t("serverSettings:settings.watchedStatusAndResume")}>
-              <Button variant="secondary" size="sm" onClick={() => setImporting('jellyfin')}>{t("serverSettings:settings.import")}</Button>
-            </Row>
+            <MovingIn />
           </Section>
 
           <Section sectionKey="Notifications" title={t("serverSettings:settings.notifications")} hint={t("serverSettings:settings.sendMessagesToDiscord")}>
@@ -426,7 +421,6 @@ function ServerSettings() {
           <Section sectionKey="Pre-roll" title={t("serverSettings:settings.preRoll")} hint={t("serverSettings:settings.aShortClipPlayed")}>
             <PrerollRow settings={s} onSave={(patch) => update.mutateAsync(patch)} />
           </Section>
-          {importing && <ImportDialog source={importing} open onOpenChange={(o) => !o && setImporting(null)} />}
 
           <Section sectionKey="Subtitle downloads" title={t("serverSettings:settings.subtitleDownloads")} hint={t("serverSettings:settings.findSubtitlesOnlineFrom")}>
             <KeyRow
@@ -949,6 +943,34 @@ function HourSelect({ value, disabled, onChange, label }: { label: string; value
         </option>
       ))}
     </select>
+  );
+}
+
+function MovingIn() {
+  const { t } = useTranslation(['serverSettings', 'accessSettings']);
+  const [flow, setFlow] = useState<{ source: ImportSource; sync: boolean } | null>(null);
+  const connections = useImportSync();
+  return (
+    <>
+      {(['plex', 'jellyfin'] as const).map((source) => {
+        const label = source === 'plex' ? t('serverSettings:settings.plex') : t('serverSettings:settings.jellyfin');
+        const link = connections.data?.find((entry) => entry.provider === source);
+        return (
+          <Row key={source} label={label} description={source === 'plex' ? t('serverSettings:settings.watchedStatusResumePoints') : t('serverSettings:settings.watchedStatusAndResume')}>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setFlow({ source, sync: false })}>{t('serverSettings:settings.import')}</Button>
+              {connections.isSuccess && !link && (
+                <Button variant="secondary" size="sm" aria-label={t('accessSettings:importSync.fromSource', { source: label })}
+                  onClick={() => setFlow({ source, sync: true })}>{t('accessSettings:importSync.setUp')}</Button>
+              )}
+            </div>
+            {link && <ImportSyncStatus link={link} source={label} />}
+          </Row>
+        );
+      })}
+      {connections.isError && <div className="px-4 py-3"><ErrorNotice error={connections.error} onRetry={() => void connections.refetch()} /></div>}
+      {flow && <ImportDialog source={flow.source} sync={flow.sync} open onOpenChange={(open) => !open && setFlow(null)} />}
+    </>
   );
 }
 

@@ -336,10 +336,21 @@ func restorePostgresBackup(ctx context.Context, dsn, path string, schema postgre
 			return err
 		}
 		actual, err := postgresLevel(ctx, tx, schema)
-		if err == nil && actual != level {
+		if err != nil {
+			return err
+		}
+		if actual != level {
 			return errors.New("restored PostgreSQL schema does not match the backup")
 		}
-		return err
+		if slices.ContainsFunc(manifest.Tables, func(t postgresTable) bool { return t.Name == "watch_sync_links" }) {
+			if _, err := tx.Exec(ctx, pauseRestoredWatchSync); err != nil {
+				return safePGError(err)
+			}
+			if _, err := tx.Exec(ctx, clearRestoredWatchSync); err != nil {
+				return safePGError(err)
+			}
+		}
+		return nil
 	})
 }
 

@@ -18,21 +18,23 @@ import (
 // is a session retained while running and for an hour after completion.
 
 type importSession struct {
-	mu        sync.Mutex
-	preparing bool
-	id        string
-	source    string // plex or jellyfin
-	stage     string // signing_in, choose_server, choose_accounts, running, done, failed
-	login     *importer.PlexLogin
-	plexToken string
-	servers   []importer.PlexServer
-	server    string
-	src       importer.Source
-	accounts  []importer.Account
-	results   []importer.AccountResult
-	lists     *importer.ListsResult
-	err       string
-	created   time.Time
+	syncMode     bool
+	syncServerID string
+	mu           sync.Mutex
+	preparing    bool
+	id           string
+	source       string // plex or jellyfin
+	stage        string // signing_in, choose_server, choose_accounts, running, done, failed
+	login        *importer.PlexLogin
+	plexToken    string
+	servers      []importer.PlexServer
+	server       string
+	src          importer.Source
+	accounts     []importer.Account
+	results      []importer.AccountResult
+	lists        *importer.ListsResult
+	err          string
+	created      time.Time
 }
 
 type importSessions struct {
@@ -98,6 +100,7 @@ func (s *Server) startImport(w http.ResponseWriter, r *http.Request) {
 		URL      string `json:"url"`
 		Username string `json:"username"`
 		Password string `json:"password"`
+		Sync     bool   `json:"sync"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON body")
@@ -109,10 +112,14 @@ func (s *Server) startImport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	sess := &importSession{id: store.NewID(), source: body.Source, created: time.Now()}
+	sess := &importSession{id: store.NewID(), source: body.Source, syncMode: body.Sync, created: time.Now()}
+	client := importClient
+	if body.Sync {
+		client = importSyncClient
+	}
 	switch body.Source {
 	case "plex":
-		login, err := importer.StartPlexLogin(ctx, importClient, clientID)
+		login, err := importer.StartPlexLogin(ctx, client, clientID)
 		if err != nil {
 			writeError(w, http.StatusBadGateway, "couldn't reach plex.tv: "+err.Error())
 			return
@@ -123,10 +130,24 @@ func (s *Server) startImport(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "enter the Jellyfin server's address and an administrator's user name")
 			return
 		}
-		j, err := importer.ConnectJellyfin(ctx, importClient, body.URL, clientID, body.Username, body.Password)
+		if body.Sync {
+			body.URL, err = importer.SyncAddress(body.URL)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+		j, err := importer.ConnectJellyfin(ctx, client, body.URL, clientID, body.Username, body.Password)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
+		}
+		if body.Sync {
+			sess.syncServerID, err = j.SyncServerID(ctx)
+			if err != nil || sess.syncServerID == "" {
+				writeError(w, http.StatusBadGateway, "couldn't verify the Jellyfin server")
+				return
+			}
 		}
 		sess.src = j
 		if sess.accounts, err = j.Accounts(ctx); err != nil {
@@ -168,9 +189,22 @@ func (s *Server) getImport(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
-		token, err := importer.CheckPlexLogin(ctx, importClient, clientID, login)
+		client := importClient
+		if sess.syncMode {
+			client = importSyncClient
+		}
+		token, err := importer.CheckPlexLogin(ctx, client, clientID, login)
 		if err == nil && token != "" {
-			servers, serr := importer.PlexServers(ctx, importClient, clientID, token)
+			servers, serr := importer.PlexServers(ctx, client, clientID, token)
+			if sess.syncMode {
+				owned := servers[:0]
+				for _, server := range servers {
+					if server.Owned {
+						owned = append(owned, server)
+					}
+				}
+				servers = owned
+			}
 			sess.mu.Lock()
 			if sess.stage != "signing_in" {
 				sess.mu.Unlock()
@@ -180,7 +214,7 @@ func (s *Server) getImport(w http.ResponseWriter, r *http.Request) {
 			if serr != nil {
 				sess.stage, sess.err = "failed", "couldn't list your Plex servers: "+serr.Error()
 			} else if len(servers) == 0 {
-				sess.stage, sess.err = "failed", "this Plex account has no servers"
+				sess.stage, sess.err = "failed", "this Plex account has no eligible servers"
 			} else {
 				sess.plexToken, sess.servers, sess.stage = token, servers, "choose_server"
 			}
@@ -230,7 +264,15 @@ func (s *Server) chooseImportServer(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	p, err := importer.ConnectPlex(ctx, importClient, clientID, *chosen)
+	client := importClient
+	if sess.syncMode {
+		if !chosen.Owned {
+			writeError(w, http.StatusBadRequest, "choose a Plex server owned by the signed-in account")
+			return
+		}
+		client = importSyncClient
+	}
+	p, err := importer.ConnectPlex(ctx, client, clientID, *chosen)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -244,6 +286,7 @@ func (s *Server) chooseImportServer(w http.ResponseWriter, r *http.Request) {
 	}
 	sess.mu.Lock()
 	sess.src, sess.accounts, sess.server, sess.stage = p, accounts, chosen.Name, "choose_accounts"
+	sess.syncServerID = chosen.ID
 	sess.mu.Unlock()
 	s.writeImport(w, r, sess)
 }
@@ -263,7 +306,7 @@ func (s *Server) runImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess.mu.Lock()
-	if sess.preparing || (sess.stage != "choose_accounts" && sess.stage != "done") {
+	if sess.syncMode || sess.preparing || (sess.stage != "choose_accounts" && sess.stage != "done") {
 		sess.mu.Unlock()
 		writeError(w, http.StatusConflict, "this import isn't ready to run")
 		return
@@ -431,9 +474,15 @@ func (s *Server) writeImport(w http.ResponseWriter, r *http.Request, sess *impor
 		out.AuthURL = sess.login.AuthURL
 	}
 	for _, sv := range sess.servers {
+		if sess.syncMode && !sv.Owned {
+			continue
+		}
 		out.Servers = append(out.Servers, server{ID: sv.ID, Name: sv.Name, Owned: sv.Owned})
 	}
 	for _, a := range sess.accounts {
+		if sess.syncMode && sess.source == "plex" && !a.Owner {
+			continue
+		}
 		ac := account{Account: a}
 		for _, u := range users {
 			if strings.EqualFold(u.Name, a.Name) || (a.Owner && u.IsAdmin && ac.Suggested == "") {

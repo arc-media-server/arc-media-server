@@ -481,6 +481,28 @@ export interface ImportSession {
   error?: string;
 }
 
+export type ImportSource = ImportSession['source'];
+
+export interface ImportSyncLink {
+  id: string;
+  provider: ImportSource;
+  profiles: { account_id: string; account: string; profile_id: string; profile: string }[];
+  enabled: boolean;
+  running: boolean;
+  summary?: {
+    at: number;
+    preview: boolean;
+    matched: number;
+    unmatched_arc: number;
+    unmatched_remote: number;
+    to_arc: number;
+    to_remote: number;
+    protected: number;
+    retry: number;
+    error?: 'timeout' | 'source' | 'profile' | 'storage';
+  };
+}
+
 export interface Playback {
   id: string;
   profile: Profile;
@@ -1282,11 +1304,17 @@ export const api = {
   preroll: (itemId: string) => request<{ title: string; url: string }[]>('GET', `/api/items/${itemId}/preroll`),
   news: () => request<{ entries: NewsEntry[]; unread: number }>('GET', '/api/news'),
   newsSeen: () => request<void>('POST', '/api/news/seen'),
-  startImport: (b: { source: 'plex' } | { source: 'jellyfin'; url: string; username: string; password: string }) =>
+  startImport: (b: ({ source: 'plex' } | { source: 'jellyfin'; url: string; username: string; password: string }) & { sync?: boolean }) =>
     request<ImportSession>('POST', '/api/imports', b),
   importSession: (id: string) => request<ImportSession>('GET', `/api/imports/${id}`),
   chooseImportServer: (id: string, serverId: string) => request<ImportSession>('POST', `/api/imports/${id}/server`, { server_id: serverId }),
   runImport: (id: string, profiles: Record<string, string>) => request<ImportSession>('POST', `/api/imports/${id}/run`, { profiles }),
+  createImportSync: (id: string, profiles: Record<string, string>) =>
+    request<void>('POST', `/api/imports/${id}/sync`, { profiles }),
+  importSync: () => request<ImportSyncLink[]>('GET', '/api/import-sync'),
+  controlImportSync: (id: string, action: 'enable' | 'pause' | 'preview' | 'run') =>
+    request<void>('POST', `/api/import-sync/${id}`, { action }),
+  disconnectImportSync: (id: string) => request<void>('DELETE', `/api/import-sync/${id}`),
   maintenanceWindow: () => request<{ now: string; local_time: string; timezone: string; open: boolean; all_day: boolean; next_start?: string; next_local?: string }>('GET', '/api/maintenance/window'),
   startLibraryWork: (id: number, operation: 'refresh' | 'analyze') => request<ScanStatus>('POST', `/api/libraries/${id}/work`, { operation }),
   stopLibraryWork: (id: number, jobId: number) => request<ScanStatus>('POST', `/api/libraries/${id}/stop`, { job_id: jobId }),

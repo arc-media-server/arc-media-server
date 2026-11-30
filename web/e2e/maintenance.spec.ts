@@ -1,6 +1,7 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { copyFile, mkdir, rename, rm } from 'node:fs/promises';
 import { join, relative, isAbsolute } from 'node:path';
+import { createServer } from 'node:http';
 
 type Media = { movies: string; shows: string };
 const test = base.extend<{ media: Media }>({
@@ -356,6 +357,85 @@ test('import results report watchlists, playlists and collections, and what Arc 
   await dialog.getByRole('button', { name: '2 not in Arc', exact: true }).last().click();
   await expect(dialog).toContainText('Nolan: Memento');
   await page.screenshot({ path: info.outputPath('import-results.png') });
+});
+
+test('Jellyfin sync previews, enables, pauses and disconnects from Settings', async ({ page, media }, info) => {
+  const lib = await library(page, media.movies);
+  const { items } = await (await page.request.get(`/api/items?library_id=${lib.id}`)).json();
+  const film = items.find((item: { title: string }) => item.title === 'Arc Movie');
+  expect(film).toBeDefined();
+  let watched = true;
+  const remoteItem = () => ({ Id: 'film', Name: 'Arc Movie', Type: 'Movie', ProviderIds: { Tmdb: '101' },
+    UserData: { Played: watched, PlaybackPositionTicks: 0 } });
+  const source = createServer((req, res) => {
+    const path = new URL(req.url ?? '', 'http://127.0.0.1').pathname;
+    const reply = (body: unknown) => res.end(JSON.stringify(body));
+    if (path === '/Users/AuthenticateByName') {
+      req.resume();
+      return reply({ AccessToken: 'fixture-sync-token', User: { Id: 'account', Policy: { IsAdministrator: true } } });
+    }
+    if (!req.headers.authorization?.includes('Token="fixture-sync-token"')) {
+      res.writeHead(401).end();
+      return;
+    }
+    switch (path) {
+      case '/System/Info': return reply({ Id: 'jellyfin-fixture' });
+      case '/Users': return reply([{ Id: 'account', Name: 'Admin' }]);
+      case '/Users/account/Items': return reply({ Items: [remoteItem()], TotalRecordCount: 1 });
+      case '/Users/account/Items/film': return reply(remoteItem());
+      case '/Users/account/PlayedItems/film':
+        watched = req.method === 'POST';
+        return reply(remoteItem().UserData);
+      default: res.writeHead(404).end();
+    }
+  });
+  await new Promise<void>((resolve) => source.listen(0, '127.0.0.1', resolve));
+  try {
+    const address = source.address();
+    if (!address || typeof address === 'string') throw new Error('No fixture server port');
+    await page.goto('/settings?section=library');
+    await page.getByRole('button', { name: 'Sync with Jellyfin', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox').first().fill(`http://127.0.0.1:${address.port}`);
+    await dialog.getByRole('textbox').nth(1).fill('Admin');
+    await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(dialog.getByRole('combobox', { name: 'Admin' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Preview sync', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page.getByText('Would update 1 in Arc and 0 in Jellyfin.')).toBeVisible();
+    async function arcWatched() {
+      const item = await (await page.request.get(`/api/items/${film.id}`)).json();
+      return item.user_data?.played ?? false;
+    }
+    expect(await arcWatched()).toBe(false);
+    await page.locator('#settings-moving-in').screenshot({ path: info.outputPath('jellyfin-sync-preview.jpg'), type: 'jpeg' });
+    const desktop = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Enable sync' }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('button', { name: 'Enable sync' })).toBeInViewport();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await page.screenshot({ path: info.outputPath('jellyfin-sync-phone.jpg'), type: 'jpeg' });
+    await page.setViewportSize(desktop);
+
+    await page.getByRole('button', { name: 'Enable sync' }).click();
+    await expect.poll(arcWatched).toBe(true);
+    await expect(page.getByText('Sync is on')).toBeVisible();
+    expect((await fetch('http://127.0.0.1:18200/restart', { method: 'POST' })).ok).toBe(true);
+    await page.reload();
+    await expect(page.getByText('Sync is on')).toBeVisible();
+    expect((await page.request.put(`/api/items/${film.id}/played`, { data: { played: false } })).ok()).toBeTruthy();
+    await page.getByRole('button', { name: 'Sync now' }).click();
+    await expect.poll(() => watched).toBe(false);
+    await expect(page.getByText('Updated 0 in Arc and 1 in Jellyfin.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Pause sync' }).click();
+    await expect(page.getByText('Sync is paused')).toBeVisible();
+    await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Sync with Jellyfin', exact: true })).toBeVisible();
+  } finally {
+    await new Promise<void>((resolve, reject) => source.close((error) => error ? reject(error) : resolve()));
+  }
 });
 
 test('empty trash: automatic mode needs confirmation, saves Off by default and retries failures', async ({ page, media }, info) => {

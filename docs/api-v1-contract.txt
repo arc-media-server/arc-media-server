@@ -15,6 +15,8 @@ DELETE /downloads/{id}
 DELETE /downloads/{id} 204
 DELETE /home/continue/{id}
 DELETE /home/continue/{id} 204
+DELETE /import-sync/{id}
+DELETE /import-sync/{id} 204
 DELETE /items/{id}
 DELETE /items/{id} 204
 DELETE /items/{id}/markers
@@ -858,6 +860,30 @@ GET /identity 200 .api_version integer
 GET /identity 200 .id string
 GET /identity 200 .name string
 GET /identity 200 .version string
+GET /import-sync
+GET /import-sync 200
+GET /import-sync 200 [] object
+GET /import-sync 200 [].enabled boolean
+GET /import-sync 200 [].id string
+GET /import-sync 200 [].profiles array
+GET /import-sync 200 [].profiles[] object
+GET /import-sync 200 [].profiles[].account string
+GET /import-sync 200 [].profiles[].account_id string
+GET /import-sync 200 [].profiles[].profile string
+GET /import-sync 200 [].profiles[].profile_id string
+GET /import-sync 200 [].provider string
+GET /import-sync 200 [].running boolean
+GET /import-sync 200 [].summary object
+GET /import-sync 200 [].summary.at integer
+GET /import-sync 200 [].summary.error string
+GET /import-sync 200 [].summary.matched integer
+GET /import-sync 200 [].summary.preview boolean
+GET /import-sync 200 [].summary.protected integer
+GET /import-sync 200 [].summary.retry integer
+GET /import-sync 200 [].summary.to_arc integer
+GET /import-sync 200 [].summary.to_remote integer
+GET /import-sync 200 [].summary.unmatched_arc integer
+GET /import-sync 200 [].summary.unmatched_remote integer
 GET /imports/{id}
 GET /imports/{id} 200
 GET /imports/{id} 200 .accounts array
@@ -6895,6 +6921,8 @@ POST /downloads 201 .revision string
 POST /downloads 201 .sha256 string
 POST /downloads 201 .size integer
 POST /downloads 201 .state string
+POST /import-sync/{id}
+POST /import-sync/{id} 204
 POST /imports
 POST /imports 200
 POST /imports 200 .accounts array
@@ -7015,6 +7043,8 @@ POST /imports/{id}/server 200 .servers[].name string
 POST /imports/{id}/server 200 .servers[].owned boolean
 POST /imports/{id}/server 200 .source string
 POST /imports/{id}/server 200 .stage string
+POST /imports/{id}/sync
+POST /imports/{id}/sync 204
 POST /invites/{token}
 POST /invites/{token} 204
 POST /items/batch
