@@ -19,7 +19,7 @@ if [[ "$image" != "ghcr.io/${repository,,}" || ! "$digest" =~ ^sha256:[0-9a-f]{6
     exit 1
 fi
 
-# Reject old workflow reruns before they can publish or move the latest tag.
+# Reject old workflow reruns before they can publish or move the release channel.
 require_current_main() {
     local main_revision
     main_revision="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
@@ -57,4 +57,4 @@ fi
 
 # Use the versioned release image, including on a retry after GitHub publication.
 require_current_main
-docker buildx imagetools create --tag "$image:latest" "$image:$tag"
+docker buildx imagetools create --tag "$image:release" --tag "$image:latest" "$image:$tag"

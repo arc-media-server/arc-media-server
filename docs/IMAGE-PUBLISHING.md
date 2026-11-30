@@ -11,7 +11,7 @@ back into `develop` before the next promotion.
 | Code push to `develop` | Docker image for amd64 and arm64 tagged `:develop` and `:develop-<full commit SHA>` |
 | Manual **Docker image** run | Docker image tagged `:develop-<full commit SHA>`, with full verification selected by default |
 | Manual **Native installers** run | Windows and macOS test artifacts for the chosen commit |
-| A merge into `main` that changes `release/version.txt` | Git tag `vX.Y.Z`, GitHub Release with the supplied notes and both installers, and Docker tags `:vX.Y.Z`, `:<full commit SHA>`, and `:latest` |
+| A merge into `main` that changes `release/version.txt` | Git tag `vX.Y.Z`, GitHub Release with the supplied notes and both installers, and Docker tags `:vX.Y.Z`, `:<full commit SHA>`, `:release`, and `:latest` |
 | Manual **Release Arc Server** run on `main` | Retry publishing the current release version |
 
 `main` is the release branch. Merging the release PR authorises automatic publication. The release
@@ -20,17 +20,18 @@ Docker image, and the Windows and macOS installer smoke checks. The Linux server
 browser suites run in parallel. All three packages use the same commit and version. ARM Docker and Intel Mac binaries are built as part of the respective jobs.
 
 The publication job stages the installers in a draft GitHub Release, tags the versioned Docker
-image, publishes the GitHub Release, then updates Docker's `:latest` tag. GitHub Releases and
+image, publishes the GitHub Release, then points Docker's `:release` and `:latest` tags to the
+same versioned image. GitHub Releases and
 GHCR are separate services. If publishing fails partway through, keep the release commit at the
 tip of `main` and rerun the failed workflow to finish publication. The retry can finish a draft
-or restore `:latest` from the version tag of an already published release. Changing the version
+or restore both channel tags from an already published version tag. Changing the version
 requires a new release PR. Pull requests open without automatic Actions jobs.
 
 ## Moving from development `:latest`
 
 Switch deployments intended for development testing to `:develop` once the first develop build
-exists. The first published release moves `:latest` to the release channel. Existing image tags
-keep their contents until replaced by a build for that channel. To test the current development
+exists. After the first published release, use `:release` to follow verified releases or
+`:latest` as its alias. Use `:vX.Y.Z` to pin a specific release. To test the current development
 commit without moving the development channel, use the manual Docker workflow and its
 `:develop-<full commit SHA>` tag.
 
