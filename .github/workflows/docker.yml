@@ -39,7 +39,7 @@ jobs:
   checks:
     if: inputs.full_verification
     name: Checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -59,8 +59,8 @@ jobs:
         run: |
           npm ci
           npm run build
-      - name: Install FFmpeg for media integration tests
-        timeout-minutes: 5
+      - name: Install the release FFmpeg build for media integration tests
+        timeout-minutes: 8
         run: bash tools/ci/install-media-deps.sh
       - name: Analyse Go code
         run: go vet ./...

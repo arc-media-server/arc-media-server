@@ -74,7 +74,7 @@ func TestRemoteLimitUsesProfileQuality(t *testing.T) {
 			r := httptest.NewRequest("POST", "/", nil)
 			r.RemoteAddr = "203.0.113.5:5000"
 			if tc.home {
-				r.RemoteAddr = "192.168.1.20:5000"
+				r.RemoteAddr = "127.0.0.1:5000"
 			}
 			r = r.WithContext(context.WithValue(r.Context(), userKey, u))
 			if got := s.remoteLimit(r, "x"); got != tc.want {
@@ -129,7 +129,7 @@ func TestPlaybackHonoursRemoteQuality(t *testing.T) {
 		_ = json.Unmarshal(w.Body.Bytes(), &plan)
 		return w.Code, plan, w.Body.String()
 	}
-	const away, home = "203.0.113.5:5000", "192.168.1.20:5000"
+	const away, home = "203.0.113.5:5000", "127.0.0.1:5000"
 
 	// Under the limit: played as it is, with the limit reported to the player.
 	code, plan, body := play(small, away)
