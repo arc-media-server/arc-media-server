@@ -9,3 +9,15 @@
 - Separate manual installer builds remain available. The native packages use the existing signing
   configuration. See [publishing and the channel transition](../IMAGE-PUBLISHING.md).
 - Workflow job logs show build, validation and publishing failures. Server logging is unchanged.
+
+## Verification
+
+- Production web build, TypeScript, Go vet, all Go tests with the release FFmpeg build, two
+  Playwright setup journeys, and a versioned server startup passed locally.
+- The publication script passed simulated checks for missing assets, invalid versions, stale
+  commits, tag collisions, publish order and recovery from a failed `:latest` update.
+- Hosted Windows and macOS smoke tests passed with version `0.1.0`. [Installer validation](https://github.com/arc-media-server/arc-media-server/actions/runs/46412529633)
+- Hosted Docker installation, persistence, upgrade and full-directory rollback passed with
+  the locally built historical image. [Container validation](https://github.com/arc-media-server/arc-media-server/actions/runs/46413368061)
+- Public GitHub Release creation and GHCR promotion were simulated. Native desktop checks ran on
+  hosted runners.
