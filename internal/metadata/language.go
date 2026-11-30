@@ -53,6 +53,21 @@ func untranslatedTitle(ctx context.Context, title, original, originalLanguage st
 // "Épisode 3", "Folge 3", "第3話").
 var genericEpisodeName = regexp.MustCompile(`^\D{0,12}\d+\D{0,2}$`)
 
+// EpisodeTitlePlaceholder recognizes explicit placeholder names without guessing
+// from the script or language of a real title.
+func EpisodeTitlePlaceholder(title string) bool {
+	switch strings.ToLower(strings.TrimSpace(title)) {
+	case "", "tba", "tba.", "tbd", "tbd.", "t.b.a.", "t.b.d.", "to be announced", "to be determined":
+		return true
+	default:
+		return false
+	}
+}
+
+func untranslatedEpisodeName(name string) bool {
+	return EpisodeTitlePlaceholder(name) || genericEpisodeName.MatchString(name)
+}
+
 // tvdbLanguage is the library's language as TheTVDB names it ("fra"), or "eng".
 func tvdbLanguage(ctx context.Context) string {
 	lang := languageOf(ctx)

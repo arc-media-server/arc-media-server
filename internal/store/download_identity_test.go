@@ -37,6 +37,9 @@ func TestDownloadIdentityUpgradeAndOldBackupInvalidateUnboundRecords(t *testing.
 		t.Fatal(err)
 	}
 	for _, q := range []string{
+		`DROP INDEX items_episode_refresh_retry`,
+		`ALTER TABLE items DROP COLUMN episode_refresh_attempted`,
+		`ALTER TABLE items DROP COLUMN episode_refresh_issues`,
 		`DROP TABLE watch_sync_baselines`,
 		`DROP TABLE watch_sync_links`,
 		`ALTER TABLE downloads DROP COLUMN output_size`,

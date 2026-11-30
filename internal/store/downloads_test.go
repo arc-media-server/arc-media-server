@@ -198,6 +198,9 @@ func TestDownloadMigrationPreservesExistingSQLiteStateAndSafetyBackup(t *testing
 	// Reconstruct the preceding SQLite schema in a disposable fixture, keeping real profile,
 	// session, library/item/file rows rather than testing only an empty installation.
 	for _, query := range []string{
+		`DROP INDEX items_episode_refresh_retry`,
+		`ALTER TABLE items DROP COLUMN episode_refresh_attempted`,
+		`ALTER TABLE items DROP COLUMN episode_refresh_issues`,
 		`DROP TABLE watch_sync_baselines`,
 		`DROP TABLE watch_sync_links`,
 		`ALTER TABLE downloads DROP COLUMN output_size`,

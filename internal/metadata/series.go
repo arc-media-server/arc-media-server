@@ -22,13 +22,17 @@ type Series struct {
 
 // Episode is one provider episode. Its identity is (Provider, ID).
 type Episode struct {
-	Provider   string // "tvdb" or "tmdb"
-	ID         int64
-	Title      string
-	Overview   string
-	AirDate    string
-	RuntimeMin int
-	Still      string // TMDB path or full URL
+	Provider string // "tvdb" or "tmdb"
+	ID       int64
+	Title    string
+	Overview string
+	// Provider responses supplied another language for these missing fields.
+	TitleFallback, OverviewFallback bool
+	// The provider supplied no title, so Arc synthesized a label.
+	PlaceholderTitle bool
+	AirDate          string
+	RuntimeMin       int
+	Still            string // TMDB path or full URL
 	// TMDB only: the episode's position in TMDB aired order, needed for TMDB episode lookups.
 	AiredSeason       int
 	AiredNumber       int

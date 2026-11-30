@@ -279,7 +279,7 @@ func (c *TVDB) episodes(ctx context.Context, id int64, seasonType string) ([]Ent
 	}
 	missing := false
 	for _, e := range entries {
-		missing = missing || e.Episode.Title == "" || e.Episode.Overview == ""
+		missing = missing || EpisodeTitlePlaceholder(e.Episode.Title) || e.Episode.Overview == ""
 	}
 	if !missing {
 		return entries, nil
@@ -294,17 +294,20 @@ func (c *TVDB) episodes(ctx context.Context, id int64, seasonType string) ([]Ent
 	}
 	for _, e := range entries {
 		if eng := byID[e.Episode.ID]; eng != nil {
-			if e.Episode.Title == "" {
+			if EpisodeTitlePlaceholder(e.Episode.Title) && !eng.PlaceholderTitle && !EpisodeTitlePlaceholder(eng.Title) {
 				e.Episode.Title = eng.Title
+				e.Episode.TitleFallback = true
 			}
-			if e.Episode.Overview == "" {
+			if e.Episode.Overview == "" && eng.Overview != "" {
 				e.Episode.Overview = eng.Overview
+				e.Episode.OverviewFallback = true
 			}
 		}
 	}
 	for _, e := range entries {
 		if e.Episode.Title == "" {
 			e.Episode.Title = "Episode " + strconv.Itoa(e.Number)
+			e.Episode.PlaceholderTitle = true
 		}
 	}
 	return entries, nil
@@ -343,7 +346,8 @@ func (c *TVDB) episodesIn(ctx context.Context, id int64, seasonType, lang string
 			}
 			entries = append(entries, Entry{Season: e.SeasonNumber, Number: e.Number, Episode: &Episode{
 				Provider: "tvdb", ID: e.ID, Title: title, Overview: e.Overview, AirDate: e.Aired,
-				RuntimeMin: e.Runtime, Still: tvdbImage(e.Image),
+				PlaceholderTitle: e.Name == "" && lang == "eng",
+				RuntimeMin:       e.Runtime, Still: tvdbImage(e.Image),
 				AirsBeforeSeason: e.AirsBeforeSeason, AirsBeforeEpisode: e.AirsBeforeEpisode,
 			}})
 		}

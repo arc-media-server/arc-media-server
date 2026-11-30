@@ -126,21 +126,23 @@ func (c *TMDB) FindTV(ctx context.Context, externalID, source string) (int64, er
 }
 
 type tmdbEpisode struct {
-	ID            int64            `json:"id"`
-	Name          string           `json:"name"`
-	Overview      string           `json:"overview"`
-	AirDate       string           `json:"air_date"`
-	Runtime       int              `json:"runtime"`
-	StillPath     string           `json:"still_path"`
-	SeasonNumber  int              `json:"season_number"`
-	EpisodeNumber int              `json:"episode_number"`
-	Order         int              `json:"order"`
-	GuestStars    []tmdbCastMember `json:"guest_stars"`
-	Crew          []tmdbCrewMember `json:"crew"`
+	ID                              int64            `json:"id"`
+	Name                            string           `json:"name"`
+	Overview                        string           `json:"overview"`
+	AirDate                         string           `json:"air_date"`
+	Runtime                         int              `json:"runtime"`
+	StillPath                       string           `json:"still_path"`
+	SeasonNumber                    int              `json:"season_number"`
+	EpisodeNumber                   int              `json:"episode_number"`
+	Order                           int              `json:"order"`
+	GuestStars                      []tmdbCastMember `json:"guest_stars"`
+	Crew                            []tmdbCrewMember `json:"crew"`
+	titleFallback, overviewFallback bool
 }
 
 func (e tmdbEpisode) toEpisode() *Episode {
 	return &Episode{Provider: "tmdb", ID: e.ID, Title: e.Name, Overview: e.Overview, AirDate: e.AirDate,
+		TitleFallback: e.titleFallback, OverviewFallback: e.overviewFallback,
 		RuntimeMin: e.Runtime, Still: e.StillPath, AiredSeason: e.SeasonNumber, AiredNumber: e.EpisodeNumber, People: credits(e.GuestStars, e.Crew)}
 }
 
@@ -359,7 +361,7 @@ func (c *TMDB) seasons(ctx context.Context, base string, parts []string) (map[st
 func untranslatedEpisodes(seasons map[string]*tmdbSeason) bool {
 	for _, s := range seasons {
 		for _, e := range s.Episodes {
-			if e.Overview == "" || genericEpisodeName.MatchString(e.Name) {
+			if e.Overview == "" || untranslatedEpisodeName(e.Name) {
 				return true
 			}
 		}
@@ -387,11 +389,13 @@ func fillFromEnglish(seasons, en map[string]*tmdbSeason) {
 			if !ok {
 				continue
 			}
-			if genericEpisodeName.MatchString(ep.Name) && !genericEpisodeName.MatchString(eng.Name) {
+			if untranslatedEpisodeName(ep.Name) && !untranslatedEpisodeName(eng.Name) {
 				ep.Name = eng.Name
+				ep.titleFallback = true
 			}
-			if ep.Overview == "" {
+			if ep.Overview == "" && eng.Overview != "" {
 				ep.Overview = eng.Overview
+				ep.overviewFallback = true
 			}
 		}
 	}
