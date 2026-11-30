@@ -5,12 +5,12 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math/bits"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"ams/internal/mediaexec"
 	"ams/internal/store"
 )
 
@@ -25,7 +25,7 @@ const pointSec = 0.1238
 func fingerprint(ctx context.Context, ffmpeg, path string, fromSec, lenSec float64) ([]uint32, error) {
 	work, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(work, ffmpeg, "-hide_banner", "-loglevel", "error",
+	cmd := mediaexec.CommandContext(work, ffmpeg, "-hide_banner", "-loglevel", "error",
 		"-ss", strconv.FormatFloat(fromSec, 'f', 2, 64), "-t", strconv.FormatFloat(lenSec, 'f', 2, 64), "-i", path,
 		"-map", "0:a:0?", "-ac", "1", "-f", "chromaprint", "-fp_format", "raw", "-")
 	var stderr fingerprintStderr

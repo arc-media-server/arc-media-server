@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"ams/internal/mediaexec"
 )
 
 type Prober struct {
@@ -174,7 +176,7 @@ type ffprobeOutput struct {
 
 // Version runs ffprobe -version to check that the binary is usable.
 func (p *Prober) Version(ctx context.Context) (string, error) {
-	out, err := exec.CommandContext(ctx, p.Bin(), "-version").Output()
+	out, err := mediaexec.CommandContext(ctx, p.Bin(), "-version").Output()
 	if err != nil {
 		return "", err
 	}
@@ -197,7 +199,7 @@ func (p *Prober) Probe(ctx context.Context, path string) (*Result, error) {
 		}
 	}
 
-	cmd := exec.CommandContext(ctx, p.Bin(), "-v", "error", "-print_format", "json",
+	cmd := mediaexec.CommandContext(ctx, p.Bin(), "-v", "error", "-print_format", "json",
 		"-show_format", "-show_streams", "-show_chapters", path)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -13,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"ams/internal/mediaexec"
 	"ams/internal/store"
 )
 
@@ -149,7 +149,7 @@ func (s *Scanner) videoThumb(ctx context.Context, fileID int64, path string) str
 	tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	tmp := out + ".tmp.jpg"
-	cmd := exec.CommandContext(tctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", fmt.Sprintf("%.3f", float64(at)/1000),
+	cmd := mediaexec.CommandContext(tctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", fmt.Sprintf("%.3f", float64(at)/1000),
 		"-i", path, "-frames:v", "1", "-vf", "scale='min(960,iw)':-2", "-q:v", "3", "-y", tmp)
 	if err := cmd.Run(); err != nil {
 		os.Remove(tmp)

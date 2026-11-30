@@ -6,6 +6,7 @@ package transcode
 
 import (
 	"ams/internal/diskspace"
+	"ams/internal/mediaexec"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -17,7 +18,6 @@ import (
 	"log/slog"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -257,7 +257,7 @@ func (m *Manager) Start(opts Options) (*Session, error) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := mediaexec.CommandContext(ctx, bin, args...)
 	cmd.WaitDelay = 5 * time.Second
 	if opts.HWDriver != "" {
 		cmd.Env = withVADriver(os.Environ(), opts.HWDriver)
@@ -513,7 +513,7 @@ func (m *Manager) Ready(ctx context.Context, s *Session) error {
 
 // mediaTimeline reads the container timeline; MPEG-TS timestamps commonly start far from zero.
 func mediaTimeline(ctx context.Context, probe, path string) (float64, float64, error) {
-	out, err := exec.CommandContext(ctx, probe, "-v", "error", "-show_entries", "format=start_time,duration", "-of", "json", path).Output()
+	out, err := mediaexec.CommandContext(ctx, probe, "-v", "error", "-show_entries", "format=start_time,duration", "-of", "json", path).Output()
 	if err != nil {
 		return 0, 0, err
 	}

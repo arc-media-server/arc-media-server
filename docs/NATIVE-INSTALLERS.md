@@ -42,8 +42,9 @@ the downloaded app under **System Settings → Privacy & Security**.
 
 Create your administrator profile at [http://127.0.0.1:8099](http://127.0.0.1:8099) and add your
 media folders using their paths on the host. The menu opens the default address. If you change
-Arc's port, use that port in your browser. To connect an Arc client on another device, enable local-network access in Arc's server
-settings and use the computer's LAN address. The computer and the Arc server need to stay running.
+Arc's port, use that port in your browser. To connect an Arc client on another device, enable
+local-network access in Arc's server settings and use the computer's LAN address. The computer
+and the Arc server need to stay running.
 
 Install FFmpeg and FFprobe for media analysis and conversion. On Windows, use
 `winget install Gyan.FFmpeg`. On macOS, use `brew install ffmpeg` if you use Homebrew.

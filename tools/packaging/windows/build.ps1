@@ -13,18 +13,21 @@ $resourceCompiler = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\
 if (!$resourceCompiler) {
     throw 'The Windows SDK resource compiler was not found.'
 }
-$null = New-Item -ItemType Directory -Force bin
+$bin = (New-Item -ItemType Directory -Force bin).FullName
+$icon = Join-Path $PSScriptRoot 'arc.ico'
+$launcherOutput = Join-Path $bin 'Arc Media Server.exe'
 $compilerFlags = @(
     '/nologo', '/target:winexe', '/platform:x64', '/optimize+',
     '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
-    '/win32icon:tools/packaging/windows/arc.ico', '/out:bin/Arc Media Server.exe'
+    "/win32icon:$icon", "/out:$launcherOutput"
 )
-& (Join-Path $framework 'csc.exe') @compilerFlags tools/packaging/windows/Launcher.cs
+& (Join-Path $framework 'csc.exe') @compilerFlags (Join-Path $PSScriptRoot 'Launcher.cs')
 
 $resource = Join-Path $PWD 'cmd/ams/arc_windows_amd64.syso'
+$resourceData = Join-Path $bin 'arc.res'
 try {
-    & $resourceCompiler.FullName /nologo /fo bin/arc.res /i tools/packaging/windows tools/packaging/windows/arc.rc
-    & (Join-Path $framework 'cvtres.exe') /NOLOGO /MACHINE:X64 "/OUT:$resource" bin/arc.res
+    & $resourceCompiler.FullName /nologo /fo $resourceData /i $PSScriptRoot (Join-Path $PSScriptRoot 'arc.rc')
+    & (Join-Path $framework 'cvtres.exe') /NOLOGO /MACHINE:X64 "/OUT:$resource" $resourceData
     go build -trimpath -ldflags "-X main.revision=$revision -X main.version=$version" -o bin/ams.exe ./cmd/ams
 } finally {
     Remove-Item -LiteralPath $resource -ErrorAction SilentlyContinue

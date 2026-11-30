@@ -9,6 +9,7 @@ setup EXE and a macOS DMG.
 The launchers use the existing user data directory. The server exits through its normal shutdown
 path after the launcher's input pipe closes, including if the launcher itself closes unexpectedly.
 Command-line and container launches still handle their usual stop signals.
+Windows media-tool subprocesses use their existing pipes and start without console windows.
 
 Server diagnostics continue to use the data directory's existing log archive. The launchers display
 a native error for a failed launch or a nonzero server exit. The browser action uses Arc's default

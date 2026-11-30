@@ -7,13 +7,13 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"ams/internal/diskspace"
+	"ams/internal/mediaexec"
 	"ams/internal/probe"
 	"ams/internal/store"
 	"ams/internal/transcode"
@@ -192,7 +192,7 @@ func (m *Manager) convert(ctx context.Context, d *store.Download, file *store.Me
 		}
 		args = append(args, "-c:a", "aac", "-ac", "2", "-b:a", "160k", "-map_metadata", "-1",
 			"-movflags", "+faststart", "-fs", strconv.FormatInt(attemptLimit, 10), "-f", "mp4", out)
-		cmd := exec.CommandContext(encodeCtx, ffmpeg, args...)
+		cmd := mediaexec.CommandContext(encodeCtx, ffmpeg, args...)
 		device.ConfigureCommand(cmd)
 		return m.encode(d.Revision, source.DurationMS, cmd)
 	})

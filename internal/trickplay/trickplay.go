@@ -9,6 +9,7 @@ import (
 	"ams/internal/activity"
 	"ams/internal/background"
 	"ams/internal/filecache"
+	"ams/internal/mediaexec"
 	"bufio"
 	"bytes"
 	"cmp"
@@ -21,7 +22,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -396,7 +396,7 @@ func (m *Manager) keyframes(ctx context.Context, path string, w, h int, toneMap 
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, m.ffmpeg(), "-hide_banner", "-nostdin", "-v", "info",
+	cmd := mediaexec.CommandContext(ctx, m.ffmpeg(), "-hide_banner", "-nostdin", "-v", "info",
 		"-threads", "1", "-skip_frame", "nokey", "-i", path,
 		"-map", "0:v:0", "-an", "-sn", "-dn", "-filter_threads", "1",
 		"-vf", vf, "-fps_mode", "passthrough",
