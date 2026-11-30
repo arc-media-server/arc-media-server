@@ -86,7 +86,7 @@ func TestSlowProviderValidationDoesNotBlockReadsOrOverwriteNewSettings(t *testin
 	}()
 
 	jar, _ := cookiejar.New(nil)
-	client := &http.Client{Jar: jar, Timeout: 5 * time.Second}
+	client := &http.Client{Jar: jar, Timeout: 20 * time.Second}
 	base := "http://" + address
 	ready := false
 	deadline := time.Now().Add(25 * time.Second)

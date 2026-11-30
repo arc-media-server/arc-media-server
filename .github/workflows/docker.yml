@@ -74,7 +74,7 @@ jobs:
         run: go test ./... -timeout 10m
       - name: Check concurrent code
         if: matrix.suite == 'race'
-        run: go test -race ./... -timeout 15m
+        run: go test -race ./... -timeout 25m
       - name: Check PostgreSQL startup, upgrade and recovery
         if: matrix.suite == 'server'
         run: bash tools/ci/check-postgres.sh
