@@ -37,7 +37,11 @@ codesign --verify --deep --strict "$app"
 
 ln -s /Applications "$stage/Applications"
 image="$root/bin/arc-media-server-macos-universal.dmg"
-hdiutil create -ov -volname 'Arc Media Server' -srcfolder "$stage" -format UDZO "$image"
+# Leave room for filesystem metadata and the staged copy of the universal executable.
+payload_kib="$(du -sk "$stage" | cut -f 1)"
+image_size="$((payload_kib + 64 * 1024))k"
+hdiutil create -ov -size "$image_size" -fs HFS+ -volname 'Arc Media Server' \
+    -srcfolder "$stage" -format UDZO "$image"
 hdiutil attach -readonly -nobrowse -mountpoint "$mount_point" "$image"
 mounted=true
 installed="$scratch/Arc Media Server.app"
