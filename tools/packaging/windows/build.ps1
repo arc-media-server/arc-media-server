@@ -7,12 +7,6 @@ $env:GOARCH = 'amd64'
 $revision = git rev-parse HEAD
 $version = $env:ARC_VERSION ?? '0.1.0-dev'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
-$resourceCompiler = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\rc.exe" |
-    Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
-    Select-Object -First 1
-if (!$resourceCompiler) {
-    throw 'The Windows SDK resource compiler was not found.'
-}
 $bin = (New-Item -ItemType Directory -Force bin).FullName
 $icon = Join-Path $PSScriptRoot 'arc.ico'
 $launcherOutput = Join-Path $bin 'Arc Media Server.exe'
@@ -24,10 +18,9 @@ $compilerFlags = @(
 & (Join-Path $framework 'csc.exe') @compilerFlags (Join-Path $PSScriptRoot 'Launcher.cs')
 
 $resource = Join-Path $PWD 'cmd/ams/arc_windows_amd64.syso'
-$resourceData = Join-Path $bin 'arc.res'
 try {
-    & $resourceCompiler.FullName /nologo /fo $resourceData /i $PSScriptRoot (Join-Path $PSScriptRoot 'arc.rc')
-    & (Join-Path $framework 'cvtres.exe') /NOLOGO /MACHINE:X64 "/OUT:$resource" $resourceData
+    # rsrc emits an icon resource object that the Go PE linker can consume directly.
+    go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico $icon -o $resource
     go build -trimpath -ldflags "-X main.revision=$revision -X main.version=$version" -o bin/ams.exe ./cmd/ams
 } finally {
     Remove-Item -LiteralPath $resource -ErrorAction SilentlyContinue
