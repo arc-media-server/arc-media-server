@@ -29,13 +29,21 @@ the show's page.
 
 ## Checks
 
-- `npx tsc -b`, `npm run build`, `go vet ./...`, `go test ./...`.
+- `npx tsc -b`, `npm run build`, `npm run test:i18n`, `npm run test:unit` and `go vet ./...` pass.
+- `go test ./...`: no Go code changed. In this container `internal/transcode` and
+  `internal/api` fail because its system FFmpeg (6.1) lacks filters Arc's tests use
+  (`tonemapx`, `dovi_rpu`), plus one timing test.
 - Browser journeys: the specs that relied on episodes being on the show's page now open the
   season page (episode details, fix match, alternate order and unplaced files, preplay, Recently
-  Added navigation, season labels, series file details). Full suite results are in the PR.
-- `episode-details.spec.ts` "metadata ordering … on phone" fails on main too (the Edit dialog has
-  four selects where it expects three); unrelated to this change.
-- Screenshots from the shared screenshot library are in `2026-11-29-season-pages/`.
+  Added navigation, season labels, series file details, episode rows, episode keys).
+- Full suite: 185 passed, 14 failed. Eleven of the 14 fail on the code before this change too
+  (browsing-i18n ×2, episode-details metadata ordering, hardware detection, i18n ×2,
+  maintenance clock and empty trash, Recommended ×2, a cast retry). Two were this change's
+  (episode rows, episode Space/Enter) and were fixed in a follow-up; the last (a Chromecast
+  1080p fallback) passed when rerun.
+- Screenshots from the shared screenshot library (Breaking Bad) are in
+  `2026-11-29-season-pages/`: the show's page with its Seasons row, the season's page, its
+  episodes, and the season's page on a phone.
 
 ## Logging
 
