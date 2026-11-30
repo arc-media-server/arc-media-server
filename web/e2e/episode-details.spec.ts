@@ -15,7 +15,7 @@ async function openOrdering(page: Page) {
 }
 import type { Item, SeasonsResponse, OrderingsResponse } from '../src/lib/api';
 
-const test = base.extend<{ media: { specials: string } }>({
+const test = base.extend<{ media: { specials: string; movies: string } }>({
   media: async ({ page }, use) => {
     const reset = await fetch('http://127.0.0.1:18200/reset', { method: 'POST' });
     expect(reset.ok).toBe(true);
@@ -34,8 +34,8 @@ const test = base.extend<{ media: { specials: string } }>({
   },
 });
 
-async function importShow(page: Page, path: string) {
-  const r = await page.request.post('/api/libraries', { data: { name: 'Episode fixtures', kind: 'shows', source_ordering: 'tmdb_aired', paths: [path] } });
+async function importShow(page: Page, path: string, detailsProvider?: 'tvdb') {
+  const r = await page.request.post('/api/libraries', { data: { name: 'Episode fixtures', kind: 'shows', source_ordering: 'tmdb_aired', details_provider: detailsProvider, paths: [path] } });
   expect(r.ok()).toBeTruthy(); const lib = await r.json();
   await expect.poll(async () => (await (await page.request.get(`/api/libraries/${lib.id}/scan`)).json()).running).toBe(false);
   const series: Item = (await (await page.request.get(`/api/items?library_id=${lib.id}&kind=series`)).json()).items[0];
@@ -48,6 +48,84 @@ async function importShow(page: Page, path: string) {
   expect(episodes).toHaveLength(4);
   return { series, episodes };
 }
+
+test('metadata info shows and copies stored IDs with admin access and a manual fallback', async ({ page, media }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { series, episodes } = await importShow(page, media.specials, 'tvdb');
+  const movies = await page.request.post('/api/libraries', { data: { name: 'Movie fixtures', kind: 'movies', paths: [media.movies] } });
+  expect(movies.ok()).toBeTruthy();
+  const library = await movies.json();
+  await expect.poll(async () => (await (await page.request.get(`/api/libraries/${library.id}/scan`)).json()).running).toBe(false);
+  const items: Item[] = (await (await page.request.get(`/api/items?library_id=${library.id}&kind=movie`)).json()).items;
+  const movie = items.find(item => item.title === 'Arc Movie')!;
+  const unmatched = items.find(item => item.title === 'Unmatched Mystery')!;
+  const opening = episodes.find(ep => ep.title === 'Opening')!;
+  const panel = page.getByRole('dialog', { name: 'Metadata info', exact: true });
+  const open = async (trigger = 'More') => {
+    await page.getByRole('button', { name: trigger, exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Metadata info…', exact: true }).click();
+    await expect(panel).toBeVisible();
+  };
+  const expectField = async (label: string, value: string) => {
+    const row = panel.getByText(label, { exact: true }).locator('..');
+    await expect(row.locator('dd')).toHaveText(value);
+  };
+  const close = () => page.keyboard.press('Escape');
+
+  await page.goto(`/movie/${movie.id}`);
+  await open();
+  await expectField('Title', 'Arc Movie');
+  await expectField('Year', '2020');
+  await expectField('Configured metadata source', 'TMDB');
+  await expectField('TMDB ID', '101');
+  await panel.getByRole('button', { name: 'Copy JSON' }).click();
+  await expect(panel.getByRole('status')).toHaveText('Metadata JSON copied.');
+  expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toEqual({
+    title: 'Arc Movie', year: 2020, metadata_source: 'tmdb', tmdb_id: 101, tvdb_id: null, imdb_id: null,
+  });
+  await close();
+
+  await page.goto(`/movie/${unmatched.id}`);
+  await open();
+  await expectField('Configured metadata source', 'Unavailable');
+  await expectField('TMDB ID', 'Not set');
+  await close();
+
+  await page.goto(`/series/${series.id}`);
+  await open();
+  await expectField('Configured metadata source', 'TheTVDB');
+  await expectField('TheTVDB ID', '601');
+  await close();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/series/${series.id}/season/1`);
+  await open('More for Opening');
+  await expectField('Show', 'Fixture Show');
+  await expectField('Episode', 'S1 · E1');
+  await expectField('Configured metadata source', 'TMDB');
+  await expectField('TMDB ID', String(opening.tmdb_id));
+  await expectField('TheTVDB ID', String(opening.tvdb_id));
+  await expectField('IMDb ID', 'Not set');
+  // Match LAN HTTP in browsers that do not expose the asynchronous clipboard.
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  await panel.getByRole('button', { name: 'Copy JSON' }).click();
+  const fallback = panel.getByRole('textbox', { name: 'Metadata JSON' });
+  await expect(fallback).toBeFocused();
+  const text = await fallback.inputValue();
+  expect(JSON.parse(text)).toEqual({
+    title: 'Opening', series_title: 'Fixture Show', season_number: 1, episode_number: 1,
+    metadata_source: 'tmdb', tmdb_id: opening.tmdb_id, tvdb_id: opening.tvdb_id, imdb_id: null,
+  });
+  expect(await fallback.evaluate((area: HTMLTextAreaElement) => [area.selectionStart, area.selectionEnd])).toEqual([0, text.length]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await close();
+
+  const viewer = await (await page.request.post('/api/profiles', { data: { name: 'Viewer' } })).json();
+  expect((await page.request.post('/api/auth/profile', { data: { id: viewer.id } })).ok()).toBeTruthy();
+  await page.reload();
+  await page.getByRole('button', { name: 'More for Opening', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Metadata info…', exact: true })).toHaveCount(0);
+});
 
 test('metadata ordering: staged file order, Retry, scoped refresh and independent display on phone', async ({page,media},info)=>{
   const {series,episodes}=await importShow(page,media.specials);
@@ -135,7 +213,7 @@ test('episode details: imported credits/counts, keyboard/phone, provider switchi
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await more.focus(); await page.keyboard.press('Enter');
-  await expect(page.getByRole('menuitem')).toHaveText(['Watch Together', 'Play next', 'Add to queue', 'Add to Playlist…', 'Playback options…', 'Episode details…', 'Media Info…', 'Edit…', 'Optimize…']);
+  await expect(page.getByRole('menuitem')).toHaveText(['Watch Together', 'Play next', 'Add to queue', 'Add to Playlist…', 'Playback options…', 'Episode details…', 'Media Info…', 'Edit…', 'Metadata info…', 'Optimize…']);
   await page.getByRole('menuitem', { name: 'Episode details…', exact: true }).focus(); await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'My opening', exact: true });
   await expect(dialog.getByText('Fixture Director', { exact: true })).toBeVisible();

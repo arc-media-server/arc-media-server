@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Gauge, Layers, ListMusic, ListStart, ListVideo, Loader2, MoreHorizontal, Pencil, ScanSearch, SearchCheck, SearchX, Split, RefreshCw, Users } from 'lucide-react';
+import { FileJson, Gauge, Layers, ListMusic, ListStart, ListVideo, Loader2, MoreHorizontal, Pencil, ScanSearch, SearchCheck, SearchX, Split, RefreshCw, Users } from 'lucide-react';
 import { useWatchTogether } from '@/components/WatchTogether';
 import { OptimizeDialog } from '@/components/Optimize';
 import { api, type Item } from '@/lib/api';
@@ -9,6 +9,7 @@ import { isLocalVideo } from '@/lib/kinds';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EditDetailsDialog } from '@/components/EditDetails';
 import { FixMatchDialog } from '@/components/FixMatch';
+import { MetadataInfoDialog } from '@/components/MetadataInfo';
 import { AddToCollectionDialog } from '@/components/Collections';
 import { useLibraries } from '@/components/Sidebar';
 import { Button } from '@/components/ui/button';
@@ -17,7 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useQueueActions } from '@/components/QueueActions';
 import { AddToPlaylistDialog } from '@/components/Playlists';
 
-type Dialog = 'edit' | 'match' | 'unmatch' | 'collection' | 'split' | 'optimize' | null;
+type Dialog = 'edit' | 'match' | 'metadata' | 'unmatch' | 'collection' | 'split' | 'optimize' | null;
 
 /** Versions of a movie that could be split into titles of their own (parts of one version count once). */
 export function splitVersions(item: Item) {
@@ -33,6 +34,7 @@ export function useItemDialogs(item: Item | undefined) {
     <>
       <EditDetailsDialog item={item} open={open === 'edit'} onOpenChange={(o) => setOpen(o ? 'edit' : null)} />
       <FixMatchDialog item={item} open={open === 'match'} onOpenChange={(o) => setOpen(o ? 'match' : null)} />
+      {open === 'metadata' && <MetadataInfoDialog item={item} library={library} onClose={() => setOpen(null)} />}
       <AddToCollectionDialog item={item} library={library} open={open === 'collection'} onOpenChange={(o) => setOpen(o ? 'collection' : null)} />
       <SplitDialog item={item} open={open === 'split'} onOpenChange={(o) => setOpen(o ? 'split' : null)} />
       <UnmatchDialog item={item} open={open === 'unmatch'} onOpenChange={(o) => setOpen(o ? 'unmatch' : null)} />
@@ -153,6 +155,9 @@ export function MoreMenuItems({ item, admin, playable, onOpen, onRefresh, refres
               <SearchCheck className="size-4 text-muted" /> {t('titles:itemActions.fixMatch')}
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem onSelect={() => onOpen('metadata')}>
+            <FileJson className="size-4 text-muted" /> {t('titles:metadataInfo.menuItem')}
+          </DropdownMenuItem>
           {item.kind === 'series' && !isLocalVideo(item) && item.metadata_state !== 'unmatched' && (
             <DropdownMenuItem onSelect={() => onOpen('unmatch')}>
               <SearchX className="size-4 text-muted" /> {t('titles:itemActions.unmatch')}
