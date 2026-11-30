@@ -65,7 +65,7 @@ func TestSignInConcurrentBurstIsBounded(t *testing.T) {
 					defer wg.Done()
 					<-start
 					r := httptest.NewRequest("POST", "http://arc/api/auth/login", strings.NewReader(body))
-					r.RemoteAddr = "192.168.1.20:1234"
+					r.RemoteAddr = "127.0.0.1:1234"
 					r = r.WithContext(context.WithValue(r.Context(), userKey, (*store.User)(owner)))
 					r.SetPathValue("token", "wrong-invite")
 					w := httptest.NewRecorder()

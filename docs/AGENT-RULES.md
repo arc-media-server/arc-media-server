@@ -24,7 +24,8 @@ owner (GitHub: JonzaUK) drives product vision; agents do most implementation.
 - Everything goes through pull requests: never push to main, never force push. Work on the branch
   the session assigns (Claude: `claude/...`; Codex: `codex/...`), one agent per branch.
 - The owner merges (squash merges), or tells the agent to. After a PR merges, restart the branch
-  from the latest main rather than stacking on merged history.
+  from the latest target branch. For the server, use `develop` for feature PRs and a merge commit
+  when promoting a release to `main` (see [server publishing](IMAGE-PUBLISHING.md)).
 - PRs start no GitHub Actions runs. Before a PR, run the repository's checks yourself and list
   the actual results in the PR, including what was not tried (no TV, no device). Use the
   repository's PR template where it has one.

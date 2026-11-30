@@ -51,6 +51,7 @@ try {
   const status = await health.json()
   assert.equal(status.name, 'Arc Media Server')
   assert.equal(status.status, 'ok')
+  if (process.env.ARC_VERSION) assert.equal(status.version, process.env.ARC_VERSION)
 
   const home = await request('/')
   assert(home.ok, 'The embedded web app did not load.')

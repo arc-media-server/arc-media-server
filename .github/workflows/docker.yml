@@ -1,40 +1,50 @@
-# Development pushes publish as soon as compilation/image building succeeds. Full verification
-# gates version tags and explicit manual verification; latest is the owner's development image.
-# Pull requests run nothing here (owner, 26 October): agents run checks locally and the owner tests.
+# Development images are published after building. The release workflow calls these jobs for
+# verification and a candidate digest, then publishes only after the desktop packages pass too.
 name: Docker image
 
 on:
   push:
-    branches: [main]
-    tags: ['v*']
-    # A merge that only changes notes and docs (Markdown, the v1 contract list) builds nothing:
-    # the image would be the same. docs/openapi.json is embedded, so it still builds. Tags and
-    # manual runs always build.
+    branches: [develop]
     paths-ignore:
       - '**.md'
       - 'docs/api-v1-contract.txt'
   workflow_dispatch:
     inputs:
       full_verification:
-        description: Run the full verification suite before publishing
+        description: Run the full verification suite before publishing the development commit image
         type: boolean
         default: true
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      full_verification:
+        type: boolean
+        default: true
+    outputs:
+      image:
+        value: ${{ jobs.build.outputs.image }}
+      digest:
+        value: ${{ jobs.build.outputs.digest }}
 
 concurrency:
   group: arc-image-${{ github.ref }}-${{ github.event_name }}-${{ inputs.full_verification || false }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   checks:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.full_verification)
-    # Linux only (owner, 26 October): Arc isn't run on Windows for now.
-    name: Checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    if: inputs.full_verification
+    name: Linux checks / ${{ matrix.suite }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [server, race, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
@@ -53,31 +63,39 @@ jobs:
         run: |
           npm ci
           npm run build
-      - name: Install FFmpeg for media integration tests
-        timeout-minutes: 5
+      - name: Install the release FFmpeg build for media integration tests
+        timeout-minutes: 8
         run: bash tools/ci/install-media-deps.sh
       - name: Analyse Go code
+        if: matrix.suite == 'server'
         run: go vet ./...
       - name: Run tests
+        if: matrix.suite == 'server'
         run: go test ./... -timeout 10m
       - name: Check concurrent code
-        run: go test -race ./... -timeout 15m
+        if: matrix.suite == 'race'
+        run: go test -race ./... -timeout 25m
       - name: Check PostgreSQL startup, upgrade and recovery
+        if: matrix.suite == 'server'
         run: bash tools/ci/check-postgres.sh
       - name: Build server with embedded web app
+        if: matrix.suite == 'server'
         run: go build ./cmd/ams
       - name: Install browser for regression tests
+        if: matrix.suite == 'browser'
         timeout-minutes: 5
         working-directory: web
         run: npx playwright install --with-deps chromium
       - name: Check browser tests
+        if: matrix.suite == 'browser'
         working-directory: web
         run: npx tsc -p e2e/tsconfig.json
       - name: Run browser journeys against isolated Arc server
+        if: matrix.suite == 'browser'
         working-directory: web
         run: npm run test:e2e:only
       - name: Save browser report and failure evidence
-        if: always()
+        if: always() && matrix.suite == 'browser'
         uses: actions/upload-artifact@v4
         with:
           name: browser-test-report
@@ -87,7 +105,7 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
   container-smoke:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.full_verification)
+    if: inputs.full_verification
     name: Container installation and persistence
     env:
       EXPECTED_REVISION: ${{ github.sha }}
@@ -95,7 +113,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      packages: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -110,36 +127,40 @@ jobs:
           load: true
           push: false
           tags: arc-readiness:local
-          build-args: GIT_REVISION=${{ github.sha }}
+          build-args: |
+            GIT_REVISION=${{ github.sha }}
+            ARC_VERSION=${{ inputs.version || '0.1.0-dev' }}
           cache-from: type=gha,scope=readiness
           cache-to: type=gha,scope=readiness,mode=max
       - name: Verify installation, read-only media, restore and persistence
         run: node tools/docker-smoke.mjs arc-readiness:local
-      - name: Sign in to read the previous tested image
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+      - name: Check out the pinned upgrade baseline
+        uses: actions/checkout@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Verify upgrade and full-directory rollback from previous image
-        if: github.event_name != 'pull_request'
-        # The older image the upgrade/rollback check starts from. It was published before the repository
-        # moved to the arc-media-server organisation, so it lives in the owner's personal package; the
-        # package grants this repository read access (docs/IMAGE-PUBLISHING.md). If that access is
-        # missing the pull fails and nothing is published: the gate never passes without the check.
-        env:
-          PREVIOUS_IMAGE: ghcr.io/jonzauk/arc-media-server:2a7029a1a0871a459424336146a9fdb73c107001
-        run: |
-          docker pull "$PREVIOUS_IMAGE"
-          node tools/docker-smoke.mjs arc-readiness:local "$PREVIOUS_IMAGE"
+          ref: 2a7029a1a0871a459424336146a9fdb73c107001
+          path: upgrade-baseline
+          persist-credentials: false
+      - name: Build the upgrade baseline locally
+        uses: docker/build-push-action@v6
+        with:
+          context: upgrade-baseline
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: arc-readiness:upgrade-baseline
+          cache-from: type=gha,scope=readiness-upgrade
+          cache-to: type=gha,scope=readiness-upgrade,mode=max
+      - name: Verify upgrade and full-directory rollback
+        run: node tools/docker-smoke.mjs arc-readiness:local arc-readiness:upgrade-baseline
   # Build once for both architectures. The publish job applies the selected verification policy.
   build:
     name: Build images
     outputs:
       image: ${{ steps.name.outputs.image }}
       digest: ${{ steps.build.outputs.digest }}
-    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -158,7 +179,9 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          build-args: GIT_REVISION=${{ github.sha }}
+          build-args: |
+            GIT_REVISION=${{ github.sha }}
+            ARC_VERSION=${{ inputs.version || '0.1.0-dev' }}
           outputs: type=image,name=${{ steps.name.outputs.image }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -167,11 +190,12 @@ jobs:
     name: Publish images
     needs: [checks, container-smoke, build]
     if: >-
-      ${{ always() && !cancelled() && needs.build.result == 'success' && github.event_name != 'pull_request' &&
-          ((needs.checks.result == 'success' && needs.container-smoke.result == 'success') ||
-           (needs.checks.result == 'skipped' && needs.container-smoke.result == 'skipped' &&
-            ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-             (github.event_name == 'workflow_dispatch' && !inputs.full_verification)))) }}
+      ${{ always() && !cancelled() && inputs.version == '' && needs.build.result == 'success' &&
+          ((inputs.full_verification && needs.checks.result == 'success' && needs.container-smoke.result == 'success') ||
+           (!inputs.full_verification && needs.checks.result == 'skipped' && needs.container-smoke.result == 'skipped')) }}
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -189,16 +213,8 @@ jobs:
         run: |
           test -n "$IMAGE"
           test -n "$DIGEST"
-          tags=(--tag "$IMAGE:$REVISION")
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
-            tags+=(--tag "$IMAGE:latest")
-          fi
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            version="${GITHUB_REF#refs/tags/}"
-            if [[ ! "$version" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
-              echo "Version tag is not a valid container tag" >&2
-              exit 1
-            fi
-            tags+=(--tag "$IMAGE:$version")
+          tags=(--tag "$IMAGE:develop-$REVISION")
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/develop ]]; then
+            tags+=(--tag "$IMAGE:develop")
           fi
           docker buildx imagetools create "${tags[@]}" "$IMAGE@$DIGEST"

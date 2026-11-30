@@ -5,13 +5,14 @@ Set-Location (Join-Path $PSScriptRoot '../../..')
 $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
 $revision = git rev-parse HEAD
-go build -trimpath -ldflags "-X main.revision=$revision" -o bin/ams.exe ./cmd/ams
+$version = $env:ARC_VERSION ?? '0.1.0-dev'
+go build -trimpath -ldflags "-X main.revision=$revision -X main.version=$version" -o bin/ams.exe ./cmd/ams
 
 $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
 if (!(Test-Path $compiler)) {
     choco install innosetup --yes --no-progress
 }
-& $compiler tools/packaging/windows/arc.iss
+& $compiler "/DArcVersion=$($version -replace '-dev$', '')" tools/packaging/windows/arc.iss
 
 # Inno Setup installs through a child process and Wait includes its children.
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())

@@ -1,9 +1,13 @@
+#ifndef ArcVersion
+  #define ArcVersion "0.1.0"
+#endif
+
 [Setup]
 AppId=ArcMediaServer
 AppName=Arc Media Server
 AppPublisher=The Arc Media Server Authors
 AppPublisherURL=https://arcmediaserver.org/
-AppVersion=0.1.0
+AppVersion={#ArcVersion}
 DefaultDirName={localappdata}\Programs\Arc Media Server
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest

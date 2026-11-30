@@ -229,10 +229,17 @@ func TestActiveDownloadRevocationAbortsHTTPStream(t *testing.T) {
 				if err == nil || n >= x.d.Size || time.Since(started) > 2*time.Second {
 					t.Fatalf("stream not promptly aborted: bytes%d err%v took%v", n, err, time.Since(started))
 				}
-				if release, ok := x.s.store.ReserveCatalogMutation(); ok {
-					release()
-				} else {
-					t.Fatal("transfer leaked catalog reservation")
+				// The client can see the transport abort before the handler's deferred release.
+				deadline := time.Now().Add(2 * time.Second)
+				for {
+					if release, ok := x.s.store.ReserveCatalogMutation(); ok {
+						release()
+						break
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("transfer leaked catalog reservation")
+					}
+					time.Sleep(10 * time.Millisecond)
 				}
 			})
 		}

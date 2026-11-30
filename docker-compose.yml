@@ -1,5 +1,5 @@
 # Run Arc with Docker:  docker compose up -d   then open http://<this computer>:8099
-# The image is built by GitHub on every push to main (.github/workflows/docker.yml).
+# Use :latest for releases or :develop to follow development builds.
 services:
   arc:
     image: ghcr.io/arc-media-server/arc-media-server:latest
