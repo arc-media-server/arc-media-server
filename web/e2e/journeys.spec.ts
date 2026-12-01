@@ -190,6 +190,32 @@ test('review: clearing Search clears the query and history restores the input', 
   await expect(search).toHaveValue('Movie');
 });
 
+test('Search puts the category with the strongest title match first', async ({ page, media }) => {
+  await setup(page);
+  const movies = await addLibrary(page, 'Search movies', media.movies);
+  const shows = await addLibrary(page, 'Search shows', media.shows, true);
+  const movie = (await (await page.request.get(`/api/items?library_id=${movies.id}&kind=movie`)).json()).items
+    .find((item: { title: string }) => item.title === 'Arc Movie');
+  const show = (await (await page.request.get(`/api/items?library_id=${shows.id}&kind=series`)).json()).items[0];
+  const rename = async (id: string, title: string) => {
+    expect((await page.request.patch(`/api/items/${id}`, { data: { title } })).ok()).toBe(true);
+  };
+  const topSections = page.getByRole('main').getByRole('heading', { level: 2 }).filter({ hasText: /^(Movies|TV Shows)$/ });
+
+  await rename(movie.id, 'Arc Show Movie');
+  await page.goto('/search?q=Arc%20Show');
+  await expect(topSections).toHaveText(['TV Shows', 'Movies']);
+
+  await rename(movie.id, 'Arc Show');
+  await rename(show.id, 'Arc Show Series');
+  await page.goto('/search?q=Arc%20Show');
+  await expect(topSections).toHaveText(['Movies', 'TV Shows']);
+
+  await rename(show.id, 'Arc Show');
+  await page.goto('/search?q=Arc%20Show');
+  await expect(topSections).toHaveText(['Movies', 'TV Shows']);
+});
+
 test('review: Search displays a failed request instead of loading forever', async ({ page, media }, info) => {
   void media;
   await setup(page);

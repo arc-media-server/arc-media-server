@@ -32,16 +32,18 @@ type genreResult struct {
 
 // searchAll: GET /api/search?q=... finds movies, shows, episodes, people, collections and genres,
 // best matches first. Accents, case and punctuation don't matter, and small typos are forgiven.
+// top_title_kind identifies the category of the strongest movie or show match.
 func (s *Server) searchAll(w http.ResponseWriter, r *http.Request) {
 	raw := strings.TrimSpace(r.URL.Query().Get("q"))
 	q := search.Normalize(raw)
 	type out struct {
-		Movies      []itemDTO       `json:"movies"`
-		Shows       []itemDTO       `json:"shows"`
-		Episodes    []itemDTO       `json:"episodes"`
-		People      []personDTO     `json:"people"`
-		Collections []collectionDTO `json:"collections"`
-		Genres      []genreResult   `json:"genres"`
+		TopTitleKind string          `json:"top_title_kind,omitempty" description:"Category of the strongest movie or show match: movie or series. Movies lead on equal scores."`
+		Movies       []itemDTO       `json:"movies"`
+		Shows        []itemDTO       `json:"shows"`
+		Episodes     []itemDTO       `json:"episodes"`
+		People       []personDTO     `json:"people"`
+		Collections  []collectionDTO `json:"collections"`
+		Genres       []genreResult   `json:"genres"`
 	}
 	res := out{Movies: []itemDTO{}, Shows: []itemDTO{}, Episodes: []itemDTO{}, People: []personDTO{}, Collections: []collectionDTO{}, Genres: []genreResult{}}
 	if q == "" {
@@ -80,7 +82,9 @@ func (s *Server) searchAll(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	slices.SortStableFunc(hits, func(a, b scored) int {
-		return cmp.Or(b.score-a.score, strings.Compare(a.t.SortTitle, b.t.SortTitle))
+		// Keep Movies first on a tie across categories. Within a category
+		// equal scores still use title order.
+		return cmp.Or(b.score-a.score, strings.Compare(a.t.Kind, b.t.Kind), strings.Compare(a.t.SortTitle, b.t.SortTitle))
 	})
 	var movieIDs, showIDs []string
 	for _, h := range hits {
@@ -94,6 +98,12 @@ func (s *Server) searchAll(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	for _, h := range hits {
+		if _, ok := found[h.t.ID]; ok {
+			res.TopTitleKind = h.t.Kind
+			break
+		}
 	}
 	inOrder := func(ids []string) []store.Item {
 		out := []store.Item{}

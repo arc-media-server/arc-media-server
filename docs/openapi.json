@@ -3565,6 +3565,10 @@
               "$ref": "#/components/schemas/Item"
             },
             "type": "array"
+          },
+          "top_title_kind": {
+            "description": "Category of the strongest movie or show match: movie or series. Movies lead on equal scores.",
+            "type": "string"
           }
         },
         "required": [
@@ -35621,7 +35625,7 @@
     },
     "/search": {
       "get": {
-        "description": "?q=... finds movies, shows, episodes, people, collections and genres, best matches first. Accents, case and punctuation don't matter, and small typos are forgiven.\n\nWho may call it: **profile**.",
+        "description": "?q=... finds movies, shows, episodes, people, collections and genres, best matches first. Accents, case and punctuation don't matter, and small typos are forgiven. top_title_kind identifies the category of the strongest movie or show match.\n\nWho may call it: **profile**.",
         "operationId": "searchAll",
         "parameters": [
           {

@@ -4775,6 +4775,7 @@ GET /search 200 .shows[].user_data.position_ms integer
 GET /search 200 .shows[].user_data.rating integer
 GET /search 200 .shows[].user_data.watchlisted boolean
 GET /search 200 .shows[].year integer
+GET /search 200 .top_title_kind string
 GET /series/{id}/orderings
 GET /series/{id}/orderings 200
 GET /series/{id}/orderings 200 .display_choice_id integer
