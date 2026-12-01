@@ -44,6 +44,7 @@ import (
 
 // Deps is what the API needs from the rest of AMS.
 type Deps struct {
+	LinkServiceURL string // optional pairing service origin for staged rollout
 	// WorkContext and Workers own accepted asynchronous API work across listener restarts.
 	WorkContext   context.Context
 	Workers       *sync.WaitGroup
@@ -143,6 +144,8 @@ type Server struct {
 	imports          importSessions
 	importSync       importSyncState
 	links            linkCodes
+	sharedLinks      sharedLinkOffers
+	linkServiceURL   string
 	limiter          *auth.Limiter
 	setupMu          sync.Mutex
 	people           peopleIndex
@@ -152,7 +155,7 @@ type Server struct {
 }
 
 func New(d Deps) http.Handler {
-	s := &Server{workContext: d.WorkContext, workers: d.Workers, background: d.Background, watchProblem: d.WatchProblem, store: d.Store, scanner: d.Scanner, artwork: d.Artwork, backups: d.Backups, databaseSettings: d.DatabaseSettings,
+	s := &Server{linkServiceURL: d.LinkServiceURL, workContext: d.WorkContext, workers: d.Workers, background: d.Background, watchProblem: d.WatchProblem, store: d.Store, scanner: d.Scanner, artwork: d.Artwork, backups: d.Backups, databaseSettings: d.DatabaseSettings,
 		afterRestore: d.AfterRestore, librariesChanged: d.LibrariesChanged, settings: d.Settings,
 		applySettings: d.ApplySettings, ffprobeStatus: d.FFprobeStatus, uploadsDir: d.UploadsDir, previews: &previews{},
 		playing: newNowPlaying(), transcoder: d.Transcoder, subtitles: d.Subtitles, trickplay: d.Trickplay, subsOnline: d.OpenSubtitles, logs: d.Logs, activity: d.Activity, notify: d.Notify, markers: d.Markers, optimizer: d.Optimize, remote: d.Remote, stats: d.Stats, limiter: auth.NewLimiter(), log: d.Log, version: d.Version}
@@ -209,6 +212,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/auth/friend", s.friendLogin)
 	mux.HandleFunc("POST /api/auth/link", s.startLink)
 	mux.HandleFunc("GET /api/auth/link/{poll}", s.pollLink)
+	mux.HandleFunc("POST /api/auth/link/shared/challenge", s.sharedLinkChallenge)
+	mux.HandleFunc("POST /api/auth/link/shared/claim", s.claimSharedLink)
 	mux.HandleFunc("GET /api/invites/{token}", s.getInvite)
 	mux.HandleFunc("POST /api/invites/{token}", s.acceptInvite)
 
@@ -269,6 +274,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/cast", user(s.castLink))
 	mux.HandleFunc("POST /api/auth/link/approve", user(s.approveLink))
 	mux.HandleFunc("POST /api/auth/link/approve-profile", admin(s.approveProfileLink))
+	mux.HandleFunc("POST /api/auth/link/shared/lookup", user(s.lookupSharedLink))
+	mux.HandleFunc("POST /api/auth/link/shared/approve", user(s.approveSharedLink))
 	mux.HandleFunc("POST /api/devices/tools", admin(s.createToolToken))
 	mux.HandleFunc("GET /api/devices", admin(s.listDevices))
 	mux.HandleFunc("DELETE /api/devices/{id}", admin(s.signOutDevice))

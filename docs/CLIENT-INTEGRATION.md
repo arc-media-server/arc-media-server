@@ -91,6 +91,43 @@ profile's ID and PIN. Without a PIN, the assigned profile is already active. Lea
 profile locks the session again. Deleting the profile or revoking the device invalidates
 the link. The device cannot approve other links.
 
+### Shared TV codes
+
+A fresh TV can request a shared code from the configured Arc linking service before it knows
+the server address. The TV generates a fresh P-256 key pair and keeps its private key in memory
+for the pairing. It sends the 65-byte uncompressed SEC1 point as lowercase hex in
+`public_key`, with its `device` name, to the service's `POST /v1/pairings/start`.
+Show the returned code and the first 12 uppercase hexadecimal digits of
+SHA-256 over the UTF-8 string `arc-device-verification-v1\n` followed by the raw public key.
+The last character in the prefix is a newline byte. The verification value must be calculated
+on the TV. The approving browser asks the person to read it from that TV.
+
+Poll `POST /v1/pairings/poll` using `request_id` and `poll_secret` in JSON, at the returned
+poll interval. Stop polling on expiry, cancellation or completion. Once an offer arrives,
+the service returns `origin` and `offer_id`. Connect over verified TLS to that exact origin.
+Disable off-origin redirects. Send only the new pairing parameters during these requests.
+
+1. POST `/api/v1/auth/link/shared/challenge` with the `offer_id` and read `challenge`.
+2. Join these five UTF-8 strings with one LF byte between each and no trailing newline.
+   The order is `arc-device-claim-v1`, the offered HTTPS origin, the original `request_id`,
+   the `offer_id`, and the server's `challenge`.
+3. Sign with ECDSA P-256 and SHA-256. Hex-encode the ASN.1 DER signature and POST
+   `/api/v1/auth/link/shared/claim` with `offer_id` and `signature`. The response supplies
+   the TV's normal Arc device token. Use the existing auth status API for profile selection.
+   A valid claim consumes the offer. If the response is lost or the offer expires, start
+   a fresh pairing. One claim can issue at most one session.
+
+The service is trusted for routing the TV to the intended origin. The TV verification value is
+a human comparison for binding approval to the displayed key. Private keys and long-lived session
+tokens stay on the TV and Arc server. Show the destination to the user during handoff and
+send no saved credentials to a new origin. The server issues a short-lived in-memory offer
+and rechecks the approving account when the TV claims it.
+
+For a staging deployment, set `AMS_LINK_SERVICE_URL` to the linking service HTTPS origin.
+HTTP loopback is supported for isolated fixtures. Arc also requires remote access and a
+configured public HTTPS hostname. Current per-server linking remains available without
+that staging configuration.
+
 ## Browse episodes and alternate orders
 
 There are three separate choices: the library provider supplies show details; **file episode
