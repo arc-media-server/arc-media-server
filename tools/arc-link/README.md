@@ -100,14 +100,21 @@ Worker and pilot files, binds the staging D1 database, and enables the pilot on 
    from [the initial migration](migrations/0001_pairings.sql) once. Workers Builds' default token
    can deploy the Worker, while D1 schema writes can be done through the database console.
 2. In **Workers & Pages**, connect the `arc-link-staging` Worker to the GitHub repository.
-   Select `develop` as the deployment branch and set the root directory to
-   `tools/arc-link/staging`. Leave the build command empty. Use this deploy command:
+   Set **Path** to `tools/arc-link/staging` and leave the build command empty.
+   In the Worker's **Settings → Build → Branch control**, set **Production branch** to
+   `develop`. If the creation wizard starts the first build from the default branch, change
+   this setting before starting another build. Use this deploy command:
 
    ```sh
    npx --yes wrangler@4.50.0 deploy
    ```
 
-3. When the deployment succeeds, open `/pilot/` on its `workers.dev` address. Use the address
+3. Disable preview builds for this staging Worker. If the dashboard requires a preview
+   command, enter `npx --yes wrangler@4.50.0 versions upload`.
+4. Check that the new build shows the `develop` branch. A merge into that branch can trigger a
+   build. For a manual build, create a Deploy Hook for `develop` under **Settings → Build →
+   Deploy Hooks** and send an HTTP POST to the hook URL. Keep that URL private.
+5. When the deployment succeeds, open `/pilot/` on its `workers.dev` address. Use the address
    without that path as the Arc staging server's `AMS_LINK_SERVICE_URL`.
 
 Use the preview hostname or localhost to open the page itself. Use a staging Arc HTTPS
