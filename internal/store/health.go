@@ -57,8 +57,7 @@ func (s *Store) UnreadableFiles(ctx context.Context, libraryID int64) ([]FilePro
 	return s.fileProblems(ctx, libraryID, `m.missing_since IS NULL AND m.probe_error <> ''`)
 }
 
-// MissingFiles are files a scan no longer finds. Their items are kept (and hidden while none of
-// their files are present) so history survives a drive being offline.
+// MissingFiles are files a scan no longer finds. Their items and current watch state are retained while a drive is offline.
 func (s *Store) MissingFiles(ctx context.Context, libraryID int64) ([]FileProblem, error) {
 	return s.fileProblems(ctx, libraryID, `m.missing_since IS NOT NULL`)
 }
@@ -87,7 +86,8 @@ const goneItemsSQL = `
 			JOIN media_files m ON m.id = f.file_id WHERE e.parent_id = s.id AND m.missing_since IS NULL)`
 
 // EmptyTrash forgets everything in a library whose files are gone: the missing files, and the
-// movies, episodes and shows left with no file at all (with their watch history). Titles with at
+// movies, episodes and shows left with no present file, along with their current watch state. Historical
+// play records are retained. Titles with at
 // least one file still present stay. It returns how many titles were removed.
 func (s *Store) EmptyTrash(ctx context.Context, libraryID int64) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)

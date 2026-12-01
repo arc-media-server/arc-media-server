@@ -445,7 +445,7 @@ test('empty trash: automatic mode needs confirmation, saves Off by default and r
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   const dialog = page.getByRole('alertdialog');
-  await expect(dialog).toContainText('watch history');
+  await expect(dialog).toContainText('Past viewings stay in history');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(toggle).not.toBeChecked();
   let fail = true;
@@ -480,6 +480,10 @@ test('empty trash: library menu shares destructive confirmation and retains it f
   try {
   expect((await page.request.post(`/api/libraries/${lib.id}/scan`)).ok()).toBeTruthy();
   await expect.poll(async () => (await (await page.request.get(`/api/libraries/${lib.id}/scan`)).json()).running).toBe(false);
+  await page.goto(`/library/${lib.id}?view=library`);
+  const unavailable = page.locator(`[data-item="${gone.id}"]`);
+  await expect(unavailable.getByText('Unavailable', { exact: true })).toBeVisible();
+  await expect(unavailable.getByRole('button', { name: `Play ${gone.title}`, exact: true })).toHaveCount(0);
   await page.goto('/libraries');
   const row = page.getByRole('region', { name: 'Maintenance library', exact: true });
   const open = async () => {
@@ -489,9 +493,19 @@ test('empty trash: library menu shares destructive confirmation and retains it f
   await open();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('Maintenance library');
-  await expect(dialog).toContainText('watch history');
+  await expect(dialog).toContainText('Past viewings stay in history');
   await expect(dialog).toContainText('A backup is made first');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await rename(path + '.trash-fixture', path);
+  try {
+    await open();
+    await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(dialog).toContainText('a missing file has returned');
+    expect((await page.request.get(`/api/items/${gone.id}`)).ok()).toBe(true);
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  } finally {
+    await rename(path, path + '.trash-fixture');
+  }
   let fail = true;
   await page.route(`**/api/libraries/${lib.id}/empty-trash`, route => fail ? route.fulfill({ status: 500, json: { error: "couldn't back up first, so nothing was removed: fixture disk full" } }) : route.continue());
   await open();

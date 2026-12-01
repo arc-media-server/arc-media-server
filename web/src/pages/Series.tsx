@@ -99,6 +99,7 @@ export function SeriesPage() {
     <Page className="pb-20">
       <TitleHero item={series} posterOverlay={metadata.active && <MetadataRefreshOverlay />}>
         <TitleHeading item={series} detail />
+        {series.unavailable && <p className="mt-3 text-sm font-medium text-warning">{t('common:card.unavailable')}</p>}
         {metadata.active && <MetadataRefreshStatus title={series.title} season={updatingSeason} />}
         <div className="mt-4">
           <MetaLine
@@ -175,6 +176,7 @@ function SeasonsRow({ data, refreshing, refreshed, refreshID }: {
 }) {
   const { t } = useTranslation('titles');
   const series = data.series;
+  const cardItem = series.unavailable ? { ...series, unavailable: false } : series;
   const completed = new Set(refreshed);
   const completedInDisplayOrder = data.seasons.filter(season => completed.has(season.season_number));
   // Keep a visible stagger for short shows and bound the duration for long ones.
@@ -189,7 +191,7 @@ function SeasonsRow({ data, refreshing, refreshed, refreshID }: {
         return (
           <PosterCard
             key={season.season_number}
-            item={series}
+            item={cardItem}
             className={cardClass('poster')}
             overrides={{
               image: season.poster,
@@ -209,7 +211,7 @@ function SeasonsRow({ data, refreshing, refreshed, refreshID }: {
       })}
       {data.unplaced.length > 0 && (
         <PosterCard
-          item={series}
+          item={cardItem}
           className={cardClass('poster')}
           overrides={{
             title: t('titles:series.notInOrder'),

@@ -202,6 +202,7 @@
     "name": "Name"
   },
   "card": {
+    "unavailable": "Unavailable",
     "select": "Select {{title}}",
     "edit": "Edit {{title}}",
     "play": "Play {{title}}",
