@@ -714,6 +714,7 @@ func runWithStore(ctx context.Context, dataDir, legacyConfig string, log *slog.L
 		}
 	}
 	handler := api.New(api.Deps{
+		LinkServiceURL:   os.Getenv("AMS_LINK_SERVICE_URL"),
 		DatabaseSettings: databaseSettings,
 		Downloads:        downloadManager,
 		WorkContext:      ctx, Workers: &apiWorkers,
