@@ -19,11 +19,12 @@ import (
 const linkLife = 10 * time.Minute
 
 type linkRequest struct {
-	code    string
-	device  string
-	client  string // canonical client IP, never caller-provided forwarding metadata
-	expires time.Time
-	token   string // set once approved, until the TV collects it
+	code      string
+	device    string
+	client    string // canonical client IP, never caller-provided forwarding metadata
+	expires   time.Time
+	token     string // set once approved, until the TV collects it
+	approving bool
 }
 
 type linkCodes struct {
@@ -50,7 +51,7 @@ func (l *linkCodes) add(device, client string) (code, poll string, ok bool) {
 		l.byPoll = map[string]*linkRequest{}
 	}
 	for p, req := range l.byPoll {
-		if time.Now().After(req.expires) {
+		if !req.approving && !time.Now().Before(req.expires) {
 			delete(l.byPoll, p)
 		}
 	}
@@ -78,17 +79,29 @@ func (l *linkCodes) add(device, client string) (code, poll string, ok bool) {
 	return code, poll, true
 }
 
-// pending finds an unapproved code's request.
-func (l *linkCodes) pending(code string) *linkRequest {
+// reserve allows only one approver to create a session for this code.
+func (l *linkCodes) reserve(code string) *linkRequest {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	code = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(code), " ", ""))
 	for _, req := range l.byPoll {
-		if req.code == code && req.token == "" && time.Now().Before(req.expires) {
+		if req.code == code && req.token == "" && !req.approving && time.Now().Before(req.expires) {
+			req.approving = true
 			return req
 		}
 	}
 	return nil
+}
+
+// finish makes the session available to the TV or releases the reservation for a retry.
+func (l *linkCodes) finish(req *linkRequest, token string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	req.approving = false
+	if token != "" {
+		req.token = token
+		req.expires = time.Now().Add(linkLife)
+	}
 }
 
 // startLink: POST /api/auth/link {"device"} (anyone) gives a TV a code to show, and a poll token
@@ -119,17 +132,22 @@ func (s *Server) startLink(w http.ResponseWriter, r *http.Request) {
 func (s *Server) pollLink(w http.ResponseWriter, r *http.Request) {
 	s.links.mu.Lock()
 	req := s.links.byPoll[r.PathValue("poll")]
-	if req != nil && req.token != "" {
+	valid := req != nil && (req.approving || time.Now().Before(req.expires))
+	token := ""
+	if valid {
+		token = req.token
+	}
+	if req != nil && (token != "" || !valid) {
 		delete(s.links.byPoll, r.PathValue("poll"))
 	}
 	s.links.mu.Unlock()
 	switch {
-	case req == nil || (req.token == "" && time.Now().After(req.expires)):
+	case !valid:
 		writeError(w, http.StatusNotFound, "this code has run out; ask for a new one")
-	case req.token == "":
+	case token == "":
 		writeJSON(w, http.StatusAccepted, map[string]string{"status": "waiting"})
 	default:
-		writeJSON(w, http.StatusOK, map[string]string{"token": req.token})
+		writeJSON(w, http.StatusOK, map[string]string{"token": token})
 	}
 }
 
@@ -145,14 +163,27 @@ func (s *Server) approveLink(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
+	s.approveDevice(w, r, body.Code, "")
+}
+
+// approveProfileLink: POST /api/auth/link/approve-profile {"code","profile_id"} (admin)
+// links a device to one non-admin household profile. The TV unlocks it with the PIN if set.
+func (s *Server) approveProfileLink(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Code      string `json:"code"`
+		ProfileID string `json:"profile_id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&body); err != nil || body.Code == "" || body.ProfileID == "" {
+		writeError(w, http.StatusBadRequest, "provide a code and household profile")
+		return
+	}
+	s.approveDevice(w, r, body.Code, body.ProfileID)
+}
+
+func (s *Server) approveDevice(w http.ResponseWriter, r *http.Request, code, boundProfileID string) {
 	key := "link:" + clientIP(r)
 	if !s.limiter.Attempt(key) {
 		writeError(w, http.StatusTooManyRequests, auth.ErrTooManyAttempts.Error())
-		return
-	}
-	req := s.links.pending(body.Code)
-	if req == nil {
-		writeError(w, http.StatusNotFound, "that code isn't right, or has run out")
 		return
 	}
 	se, ok := s.readSession(w, r)
@@ -160,26 +191,48 @@ func (s *Server) approveLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	userID, via := "", "password"
-	switch {
-	case se != nil && se.Via == "friend":
-		userID, via = u.ID, "friend"
-	case se != nil && (se.Via == "password" || u.IsAdmin):
-	default:
+	if se == nil || se.UserID != u.ID || se.BoundProfileID != "" ||
+		(boundProfileID != "" && !u.IsAdmin) {
+		writeError(w, http.StatusForbidden, "this sign-in cannot link a device")
+		return
+	}
+	if se.Via != "friend" && se.Via != "password" && !u.IsAdmin {
 		writeError(w, http.StatusForbidden, "sign in with the password first (Sign Out, then sign in) to link a device")
 		return
 	}
-	token, err := s.deviceSession(r, userID, via, req.device)
-	if err != nil {
-		s.fail(w, err)
+	req := s.links.reserve(code)
+	if req == nil {
+		writeError(w, http.StatusNotFound, "that code isn't right, or has run out")
 		return
 	}
-	s.links.mu.Lock()
-	req.token = token
-	req.expires = time.Now().Add(linkLife) // time for the TV to collect it
-	s.links.mu.Unlock()
+	token := ""
+	defer func() { s.links.finish(req, token) }()
+	if boundProfileID != "" {
+		raw, hash := auth.NewToken()
+		created, err := s.store.CreateBoundSession(r.Context(), hash, boundProfileID, r.UserAgent(), utf8BytePrefix(req.device, 80))
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if !created {
+			writeError(w, http.StatusNotFound, "no such household profile")
+			return
+		}
+		token = raw
+	} else {
+		userID, via := "", "password"
+		if se.Via == "friend" {
+			userID, via = u.ID, "friend"
+		}
+		raw, err := s.deviceSession(r, userID, via, req.device)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		token = raw
+	}
 	s.limiter.Succeed(key)
-	s.log.Info("device linked", "device", req.device, "by", u.Name)
+	s.log.Info("device linked", "device", req.device, "by", u.Name, "profile_bound", boundProfileID != "")
 	writeJSON(w, http.StatusOK, map[string]string{"device": req.device})
 }
 

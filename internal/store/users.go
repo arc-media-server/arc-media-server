@@ -228,11 +228,12 @@ func isUniqueViolation(err error) bool {
 
 // Session is a signed-in browser.
 type Session struct {
-	TokenHash string
-	UserID    string // "" until a profile is picked
-	Via       string // password, local or friend
-	CreatedAt int64
-	LastSeen  int64
+	TokenHash      string
+	UserID         string // "" until a profile is picked or unlocked
+	BoundProfileID string // "" for ordinary sessions
+	Via            string // password, local or friend
+	CreatedAt      int64
+	LastSeen       int64
 	// An app's name for itself; "" for a browser.
 	Device string
 }
@@ -253,8 +254,8 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash, userID, via, userA
 func (s *Store) GetSession(ctx context.Context, tokenHash string) (*Session, error) {
 	var se Session
 	err := s.db.QueryRowContext(ctx, `
-		SELECT token_hash, COALESCE(user_id, ''), via, created_at, last_seen_at, device FROM sessions WHERE token_hash = ?`,
-		tokenHash).Scan(&se.TokenHash, &se.UserID, &se.Via, &se.CreatedAt, &se.LastSeen, &se.Device)
+		SELECT token_hash, COALESCE(user_id, ''), COALESCE(bound_profile_id, ''), via, created_at, last_seen_at, device FROM sessions WHERE token_hash = ?`,
+		tokenHash).Scan(&se.TokenHash, &se.UserID, &se.BoundProfileID, &se.Via, &se.CreatedAt, &se.LastSeen, &se.Device)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -270,7 +271,7 @@ func (s *Store) SetSessionUser(ctx context.Context, tokenHash, userID string) er
 	if userID != "" {
 		uid = userID
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET user_id = ? WHERE token_hash = ?`, uid, tokenHash)
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET user_id = ? WHERE token_hash = ? AND (bound_profile_id IS NULL OR ? = 1)`, uid, tokenHash, boolInt(userID == ""))
 	return err
 }
 
@@ -377,7 +378,7 @@ func (s *Store) FriendByName(ctx context.Context, name string) (*User, error) {
 
 // DeleteUserSessions signs a profile out everywhere.
 func (s *Store) DeleteUserSessions(ctx context.Context, userID string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? OR bound_profile_id = ?`, userID, userID)
 	return err
 }
 
@@ -403,8 +404,8 @@ type SessionInfo struct {
 // ListSessions lists every signed-in browser and app, most recently used first.
 func (s *Store) ListSessions(ctx context.Context) ([]SessionInfo, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT se.token_hash, se.device, se.user_agent, se.via, COALESCE(se.user_id, ''), COALESCE(u.name, ''), se.created_at, se.last_seen_at, se.is_tool
-		FROM sessions se LEFT JOIN users u ON u.id = se.user_id
+		SELECT se.token_hash, se.device, se.user_agent, se.via, COALESCE(se.bound_profile_id, se.user_id, ''), COALESCE(u.name, ''), se.created_at, se.last_seen_at, se.is_tool
+		FROM sessions se LEFT JOIN users u ON u.id = COALESCE(se.bound_profile_id, se.user_id)
 		ORDER BY se.last_seen_at DESC`)
 	if err != nil {
 		return nil, err

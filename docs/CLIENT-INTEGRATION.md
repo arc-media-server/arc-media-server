@@ -82,6 +82,15 @@ approval requires a password-authenticated session or an admin. Approval does no
 return the TV token: the waiting device collects it through its poll identifier. A household token still follows the profile-selection step above; a friend token
 already selects that friend. Poll identifiers are limited linking secrets, not general session URLs.
 
+To link a device to a single household profile, an admin can use
+`POST /api/v1/auth/link/approve-profile` with `{"code":"ABCD","profile_id":"…"}`.
+Arc accepts only non-admin household profiles. The TV collects the session through the usual
+poll endpoint. Auth status lists only the assigned profile. With a PIN, the device starts
+signed in with `profile: null` and unlocks through `POST /api/v1/auth/profile` using that
+profile's ID and PIN. Without a PIN, the assigned profile is already active. Leaving the
+profile locks the session again. Deleting the profile or revoking the device invalidates
+the link. The device cannot approve other links.
+
 ## Browse episodes and alternate orders
 
 There are three separate choices: the library provider supplies show details; **file episode

@@ -6690,6 +6690,9 @@ POST /auth/link 200 .poll string
 POST /auth/link/approve
 POST /auth/link/approve 200
 POST /auth/link/approve 200 .device string
+POST /auth/link/approve-profile
+POST /auth/link/approve-profile 200
+POST /auth/link/approve-profile 200 .device string
 POST /auth/login
 POST /auth/login 200
 POST /auth/login 200 .token string
