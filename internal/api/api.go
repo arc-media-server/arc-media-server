@@ -268,6 +268,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/optimize", admin(s.optimizeItems))
 	mux.HandleFunc("POST /api/cast", user(s.castLink))
 	mux.HandleFunc("POST /api/auth/link/approve", user(s.approveLink))
+	mux.HandleFunc("POST /api/auth/link/approve-profile", admin(s.approveProfileLink))
 	mux.HandleFunc("POST /api/devices/tools", admin(s.createToolToken))
 	mux.HandleFunc("GET /api/devices", admin(s.listDevices))
 	mux.HandleFunc("DELETE /api/devices/{id}", admin(s.signOutDevice))
