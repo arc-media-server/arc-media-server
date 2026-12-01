@@ -1438,7 +1438,7 @@ export const api = {
     request<OrderingsResponse>('PATCH', `/api/series/${seriesId}/specials`, { inline_specials: inline }),
   setDisplayOrdering: (seriesId: string, orderingId: number | null) =>
     request<OrderingsResponse>('PUT', `/api/series/${seriesId}/display-ordering`, { ordering_id: orderingId }),
-  refreshSeries: (seriesId: string) => request<OrderingsResponse>('POST', `/api/series/${seriesId}/refresh`),
+  refreshSeries: (seriesId: string) => request<OrderingsResponse & { refreshed_seasons?: number[] }>('POST', `/api/series/${seriesId}/refresh`),
 
   databaseSettings: () => request<DatabaseSettingsView>('GET', '/api/settings/database'),
   updateDatabaseConnection: (connection: PostgresConnectionUpdate) => request<void>('PUT', '/api/settings/database', connection),

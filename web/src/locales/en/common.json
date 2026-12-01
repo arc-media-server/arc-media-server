@@ -24,6 +24,7 @@
     "metadataHistory": "Metadata updates",
     "noMetadataHistory": "No show metadata updates recorded since the server started.",
     "updatingMetadata": "Updating metadata",
+    "updatedMetadata": "Metadata updated",
     "updatingTitle": "Updating metadata for {{title}}",
     "updatingSeason": "Updating metadata for {{title}} · {{season}}",
     "metadataSeason": "Season {{number}}",

@@ -176,6 +176,32 @@ test('show refresh displays poster progress and adds timestamped Activity histor
   await expect(page).toHaveURL(/\/settings$/);
 });
 
+test('fast refresh acknowledges every season in the displayed order', async ({ page, media }) => {
+  const { series } = await importShow(page, media.specials);
+  const path = `/series/${series.id}`;
+  const orders: OrderingsResponse = await (await page.request.get(`/api${path}/orderings`)).json();
+  const display = orders.orderings.find(order => order.source === 'tvdb_aired')!;
+  expect(orders.source_ordering).toBe('tmdb_aired');
+  expect((await page.request.put(`/api${path}/display-ordering`, { data: { ordering_id: display.id } })).ok()).toBe(true);
+
+  await page.goto(path);
+  const season = page.getByRole('link', { name: /^Season 1/ });
+  const specials = page.getByRole('link', { name: /^Specials/ });
+  await expect(season).toBeVisible();
+  await expect(specials).toBeVisible();
+  const finished = page.waitForResponse(response => response.url().endsWith(`/api${path}/refresh`) && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Refresh metadata', exact: true }).click();
+  const response = await finished;
+  expect(response.ok()).toBe(true);
+  expect(await response.json()).toMatchObject({
+    display_ordering_id: display.id, refreshed_seasons: expect.arrayContaining([0, 1]),
+  });
+  await expect(season.getByText('Metadata updated', { exact: true })).toBeVisible();
+  await expect(specials.getByText('Metadata updated', { exact: true })).toBeVisible();
+  await expect(page.getByText('Metadata updated', { exact: true })).toHaveCount(0);
+});
+
 test('metadata ordering: staged file order, Retry, scoped refresh and independent display on phone', async ({page,media},info)=>{
   const {series,episodes}=await importShow(page,media.specials);
   const initialOrders: OrderingsResponse = await (await page.request.get(`/api/series/${series.id}/orderings`)).json();

@@ -4791,6 +4791,8 @@ GET /series/{id}/orderings 200 .orderings[].name string
 GET /series/{id}/orderings 200 .orderings[].series_id string
 GET /series/{id}/orderings 200 .orderings[].source string
 GET /series/{id}/orderings 200 .orderings[].source_ref string
+GET /series/{id}/orderings 200 .refreshed_seasons array
+GET /series/{id}/orderings 200 .refreshed_seasons[] integer
 GET /series/{id}/orderings 200 .source_ordering string
 GET /series/{id}/season-art
 GET /series/{id}/season-art 200
@@ -6545,6 +6547,8 @@ PATCH /series/{id}/specials 200 .orderings[].name string
 PATCH /series/{id}/specials 200 .orderings[].series_id string
 PATCH /series/{id}/specials 200 .orderings[].source string
 PATCH /series/{id}/specials 200 .orderings[].source_ref string
+PATCH /series/{id}/specials 200 .refreshed_seasons array
+PATCH /series/{id}/specials 200 .refreshed_seasons[] integer
 PATCH /series/{id}/specials 200 .source_ordering string
 PATCH /settings
 PATCH /settings 200
@@ -8315,6 +8319,8 @@ POST /series/{id}/refresh 200 .orderings[].name string
 POST /series/{id}/refresh 200 .orderings[].series_id string
 POST /series/{id}/refresh 200 .orderings[].source string
 POST /series/{id}/refresh 200 .orderings[].source_ref string
+POST /series/{id}/refresh 200 .refreshed_seasons array
+POST /series/{id}/refresh 200 .refreshed_seasons[] integer
 POST /series/{id}/refresh 200 .source_ordering string
 POST /series/{id}/seasons/{n}/artwork
 POST /series/{id}/seasons/{n}/artwork 200
@@ -9093,6 +9099,8 @@ PUT /series/{id}/display-ordering 200 .orderings[].name string
 PUT /series/{id}/display-ordering 200 .orderings[].series_id string
 PUT /series/{id}/display-ordering 200 .orderings[].source string
 PUT /series/{id}/display-ordering 200 .orderings[].source_ref string
+PUT /series/{id}/display-ordering 200 .refreshed_seasons array
+PUT /series/{id}/display-ordering 200 .refreshed_seasons[] integer
 PUT /series/{id}/display-ordering 200 .source_ordering string
 PUT /series/{id}/orderings/{oid}/entries/{eid}
 PUT /series/{id}/orderings/{oid}/entries/{eid} 204
