@@ -90,6 +90,26 @@ distinct Worker name, the test D1 database ID, the preview hostname, and
 npx wrangler@4.50.0 dev --local --var PILOT_ENABLED:true
 ```
 
+### Deploy staging from the Cloudflare dashboard
+
+Use the dedicated `arc-link-staging` Worker config in `tools/arc-link/staging`. It reuses the
+Worker and pilot files, binds the staging D1 database, and enables the pilot on the Worker's
+`workers.dev` address. The account needs an active `workers.dev` subdomain.
+
+1. Open the `arc-link-staging` D1 database in the dashboard. In **Console**, run the two statements
+   from [the initial migration](migrations/0001_pairings.sql) once. Workers Builds' default token
+   can deploy the Worker, while D1 schema writes can be done through the database console.
+2. In **Workers & Pages**, connect the `arc-link-staging` Worker to the GitHub repository.
+   Select `develop` as the deployment branch and set the root directory to
+   `tools/arc-link/staging`. Leave the build command empty. Use this deploy command:
+
+   ```sh
+   npx --yes wrangler@4.50.0 deploy
+   ```
+
+3. When the deployment succeeds, open `/pilot/` on its `workers.dev` address. Use the address
+   without that path as the Arc staging server's `AMS_LINK_SERVICE_URL`.
+
 Use the preview hostname or localhost to open the page itself. Use a staging Arc HTTPS
 hostname for the direct claim, including when the Worker is running locally.
 
