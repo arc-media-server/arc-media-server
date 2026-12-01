@@ -279,22 +279,33 @@ func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	bound := se != nil && se.BoundProfileID != ""
 	if se != nil {
 		out.SignedIn = true
-		out.PasswordSession = se.Via == "password"
-		if se.UserID != "" {
-			u, err := s.store.GetUser(ctx, se.UserID)
+		out.PasswordSession = !bound && se.Via == "password"
+		profileID := se.UserID
+		if bound {
+			out.Bypass = false
+			profileID = se.BoundProfileID
+		}
+		if profileID != "" {
+			u, err := s.store.GetUser(ctx, profileID)
 			if err != nil {
 				s.fail(w, err)
 				return
 			}
 			if u != nil {
 				profile := toProfile(*u)
-				out.Profile = &profile
+				if se.UserID != "" {
+					out.Profile = &profile
+				}
+				if bound {
+					out.Profiles = append(out.Profiles, profile)
+				}
 			}
 		}
 	}
-	if (se != nil || s.bypassApplies(r)) && (se == nil || se.Via != "friend") {
+	if !bound && (se != nil || out.Bypass) && (se == nil || se.Via != "friend") {
 		users, err := s.store.ListUsers(ctx)
 		if err != nil {
 			s.fail(w, err)
@@ -459,6 +470,11 @@ func (s *Server) chooseProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "sign in first")
 		return
 	}
+	bound := se != nil && se.BoundProfileID != ""
+	if bound && body.ID != se.BoundProfileID {
+		writeError(w, http.StatusForbidden, "this device is linked to one profile")
+		return
+	}
 	u, err := s.store.GetUser(ctx, body.ID)
 	if err != nil {
 		s.fail(w, err)
@@ -477,7 +493,7 @@ func (s *Server) chooseProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, auth.ErrTooManyAttempts.Error())
 		return
 	}
-	passwordSession := se != nil && se.Via == "password"
+	passwordSession := !bound && se != nil && se.Via == "password"
 	switch {
 	case u.HasPIN:
 		if !auth.Check(u.PINHash, body.PIN) {
@@ -498,6 +514,16 @@ func (s *Server) chooseProfile(w http.ResponseWriter, r *http.Request) {
 	s.limiter.Succeed(key)
 
 	switch {
+	case bound:
+		unlocked, err := s.store.UnlockBoundSession(ctx, se.TokenHash, u.ID, u.PINHash)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if !unlocked {
+			writeError(w, http.StatusUnauthorized, "the profile or sign-in changed; try again")
+			return
+		}
 	case se == nil || (passwordSession && se.Via != "password"):
 		// No session yet, or the password was just given: start a fresh one.
 		if se != nil {
