@@ -15,7 +15,7 @@ const test = base.extend<{ media: Media }>({
       return url.hostname === '127.0.0.1' || url.protocol === 'data:' ? route.continue() : route.abort();
     });
     expect((await page.request.post('/api/auth/setup', { data: { name: 'Admin', password: 'Maintenance-fixture-123', local_bypass: false, tmdb_api_key: 'fixture-not-a-secret', region: 'GB' } })).ok()).toBeTruthy();
-    expect((await page.request.patch('/api/settings', { data: { scan_automatic: false, scan_on_start: false, scan_interval_minutes: 0, preview_mode: 'off', detection_mode: 'off', analysis_enabled: false, metadata_refresh_enabled: false, auto_backups_enabled: false } })).ok()).toBeTruthy();
+    expect((await page.request.patch('/api/settings', { data: { scan_automatic: false, scan_on_start: false, scan_interval_minutes: 0, preview_mode: 'off', detection_mode: 'off', analysis_enabled: false, metadata_refresh_enabled: false, auto_backups_enabled: false, empty_trash_enabled: false } })).ok()).toBeTruthy();
     const media: Media = await reset.json();
     try {
       await use(media);
@@ -438,7 +438,7 @@ test('Jellyfin sync previews, enables, pauses and disconnects from Settings', as
   }
 });
 
-test('empty trash: automatic mode needs confirmation, saves Off by default and retries failures', async ({ page, media }, info) => {
+test('empty trash: re-enabling automatic mode needs confirmation and retries failures', async ({ page, media }, info) => {
   void media;
   await page.goto('/settings?section=maintenance');
   const toggle = page.getByRole('switch', { name: 'Empty trash automatically', exact: true });
