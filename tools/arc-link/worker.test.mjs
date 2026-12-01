@@ -104,3 +104,28 @@ test("rate limits before database access and yields a retry time", async (t) => 
   assert.equal(res.status, 429);
   assert.equal(res.headers.get("Retry-After"), "60");
 });
+
+test("the pilot page and its assets require an explicit staging flag", async () => {
+  const calls = [];
+  const env = {
+    PILOT_ASSETS: {
+      async fetch(request) {
+        calls.push(new URL(request.url).pathname);
+        return new Response("fixture asset");
+      },
+    },
+  };
+  const get = (path) => worker.fetch(new Request("https://link.example.test" + path), env);
+  assert.equal((await get("/pilot/")).status, 404);
+  assert.deepEqual(calls, []);
+  env.PILOT_ENABLED = "true";
+  const document = await get("/pilot/");
+  assert.equal(document.status, 200);
+  assert.equal(document.headers.get("Cache-Control"), "no-store");
+  assert.equal(document.headers.get("Referrer-Policy"), "no-referrer");
+  assert.match(document.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
+  assert.equal((await get("/pilot/client.js")).status, 200);
+  assert.equal((await get("/index.html")).status, 404);
+  assert.equal((await get("/pilot/client.js?x=1")).status, 404);
+  assert.deepEqual(calls, ["/index.html", "/client.js"]);
+});
