@@ -27,8 +27,10 @@ are skipped.
 
 ## Optional automatic cleanup
 
-**Settings → Maintenance → Empty trash automatically** is off by default.
-Enabling it requires confirmation. Turning it off saves immediately.
+First-time setup turns on automatic cleanup for new servers. Existing servers
+keep their current choice. To review missing titles manually, turn the setting
+off under **Settings → Maintenance → Empty trash automatically**. Turning it off
+saves immediately. Turning it on again requires confirmation.
 
 When enabled, the worker checks once a minute, only during the server-local maintenance window
 and while playback/discovery/foreground library work is quiet. It is independent of whether
@@ -60,7 +62,7 @@ retention and safety-backup retention still apply; this is not a permanent audit
 Focused tests cover the real manual API backup and its pre-deletion contents, access controls,
 backup failure, cancellation, lease exclusion, partial/cancelled scans, restart, root changes,
 multiple roots, an empty mount point, roots disappearing during backup, returned files and
-maintenance/playback gating. Browser journeys cover confirmation/Cancel/Retry, persisted opt-in,
+maintenance/playback gating. Browser journeys cover confirmation/Cancel/Retry, a persisted choice,
 phone geometry, actual generated-fixture deletion, backup presence and Activity results.
 See READINESS for actual results, including any corrected test assertions.
 

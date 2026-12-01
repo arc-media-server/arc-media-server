@@ -398,10 +398,10 @@ func TestAnalysisActivityIdentifiesLibraryAndFile(t *testing.T) {
 	}
 }
 
-func TestEmptyTrashOnlyOptInMaintenance(t *testing.T) {
+func TestEmptyTrashRequiresEnabledSettingAndMaintenance(t *testing.T) {
 	ctx, _, m, _ := fixture(t)
 	if m.Ready("empty_trash") {
-		t.Fatal("enabled without opt-in")
+		t.Fatal("cleanup enabled while turned off")
 	}
 	m.Configure(settings.Settings{EmptyTrashEnabled: true})
 	if !m.Ready("empty_trash") {

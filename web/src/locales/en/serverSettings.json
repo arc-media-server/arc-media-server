@@ -207,7 +207,7 @@
     "emptyTrashAutomatically": "Empty trash automatically",
     "enableAutomaticEmptyTrash": "Enable automatic empty trash?",
     "enableAutomaticCleanup": "Enable automatic cleanup",
-    "afterEachCompleteScan": "During maintenance, Arc can remove database records for files no longer present after a complete scan. Removed titles lose their watched state and resume position. Past viewings stay in history. Leave this off if you disconnect drives temporarily.",
+    "afterEachCompleteScan": "During maintenance, Arc can remove database records for files no longer present after a complete scan. Removed titles lose their watched state and resume position. Past viewings stay in history. Turn this off to review missing titles manually.",
     "itOnlyRunsWhen": "It only runs when every library folder could be read, and saves a backup first. Your media files are never deleted.",
     "saveError": "Could not save this setting.",
     "runAll": "Run now",
@@ -252,7 +252,7 @@
     "cacheLabel": "Clean up cached files",
     "cacheDescription": "Weekly removal of cached images, previews and subtitles nothing uses any more. Your media files are never touched.",
     "emptyTrashLabel": "Empty trash automatically",
-    "emptyTrashDescription": "During maintenance, removes records for missing files after a complete scan. Removed titles lose their watched state and resume position. Past viewings stay in history. Leave it off if drives may be disconnected. Media files stay untouched."
+    "emptyTrashDescription": "During maintenance, removes records for missing files after a complete scan. Removed titles lose their watched state and resume position. Past viewings stay in history. Turn it off to review missing titles manually. Media files stay untouched."
   },
   "processing": {
     "off": "Off",

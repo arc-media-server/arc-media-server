@@ -36,6 +36,8 @@ async function addLibrary(page: Page, path: string, shows = false) {
 
 
 test('Empty trash runs all libraries safely and retries only incomplete results', async ({ page, media }) => {
+  expect((await (await page.request.get('/api/settings')).json()).empty_trash_enabled).toBe(true);
+  expect((await page.request.patch('/api/settings', { data: { empty_trash_enabled: false } })).ok()).toBe(true);
   const first = await addLibrary(page, media.movies);
   const second = await addLibrary(page, media.shows, true);
   let calls: number[] = [];

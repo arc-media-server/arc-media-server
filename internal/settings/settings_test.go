@@ -85,7 +85,7 @@ func TestSchedulingModesLegacyMigrationAndMinuteIntervals(t *testing.T) {
 	}
 }
 
-func TestEmptyTrashDefaultsOffAndPersists(t *testing.T) {
+func TestEmptyTrashWithoutSavedChoiceRemainsOffAndPersists(t *testing.T) {
 	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "trash.db"), store.Options{})
 	if err != nil {
 		t.Fatal(err)

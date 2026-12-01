@@ -353,6 +353,14 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 	}
 	before := s.settings()
 	next := before
+	// Choose the default only during first setup. A saved choice (including
+	// Off) and the fallback for already configured servers remain authoritative.
+	if saved, err := s.store.Setting(ctx, "empty_trash_enabled"); err != nil {
+		s.fail(w, err)
+		return
+	} else if saved == "" {
+		next.EmptyTrashEnabled = true
+	}
 	next.LocalBypass = body.LocalBypass
 	if k := strings.TrimSpace(body.TMDBKey); k != "" {
 		next.TMDBKey = k
