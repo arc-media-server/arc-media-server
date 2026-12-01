@@ -157,6 +157,50 @@ func TestTrashAutomaticSafety(t *testing.T) {
 	}
 }
 
+func TestManualTrashChecksReturningFilesAndReadableRoots(t *testing.T) {
+	for _, scenario := range []string{"returned before backup", "returned during backup", "root goes offline"} {
+		t.Run(scenario, func(t *testing.T) {
+			st, s, lib, root := trashFixture(t)
+			ctx := t.Context()
+			restore := func() error {
+				return os.WriteFile(filepath.Join(root, "Gone (2020).mkv"), []byte("gone"), 0644)
+			}
+			backups := 0
+			before := func(context.Context) error {
+				backups++
+				if scenario == "returned during backup" {
+					return restore()
+				}
+				return nil
+			}
+			if scenario == "returned before backup" {
+				if err := restore(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario == "root goes offline" {
+				if err := os.Rename(root, root+"-offline"); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					if err := os.Rename(root+"-offline", root); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			if n, err := s.EmptyTrash(ctx, lib, false, before, nil); n != 0 || !errors.Is(err, ErrTrashNeedsScan) {
+				t.Fatalf("unsafe manual cleanup returned %d, %v", n, err)
+			}
+			if missing, err := st.MissingFiles(ctx, lib); err != nil || len(missing) != 1 {
+				t.Fatalf("missing records changed: %v %v", missing, err)
+			}
+			if (backups == 1) != (scenario == "returned during backup") {
+				t.Fatalf("unexpected backups: %d", backups)
+			}
+		})
+	}
+}
+
 func TestTrashLeaseAndCancellation(t *testing.T) {
 	st, s, lib, _ := trashFixture(t)
 	entered := make(chan struct{})

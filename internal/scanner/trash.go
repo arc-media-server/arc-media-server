@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +15,7 @@ import (
 )
 
 var ErrTrashUnsafe = errors.New("automatic empty trash needs a fresh complete scan and a readable known file in every unchanged library folder")
+var ErrTrashNeedsScan = errors.New("a library folder could not be checked or a missing file has returned. Check that your folders are online, then scan the library before emptying trash")
 var ErrTrashBackup = errors.New("couldn't back up first, so nothing was removed")
 
 // EmptyTrash shares discovery's exclusive library slot. before must take the safety backup;
@@ -64,40 +67,53 @@ func (s *Scanner) EmptyTrash(ctx context.Context, id int64, automatic bool, befo
 	if lib == nil {
 		return 0, fmt.Errorf("library %d not found", id)
 	}
+	missing, err := s.store.MissingFiles(work, id)
+	if err != nil {
+		return 0, err
+	}
 	check := func() error {
 		if err := work.Err(); err != nil {
 			return err
 		}
-		if !automatic {
-			return nil
-		}
-		if allowed == nil || !allowed() || len(proof) == 0 || !slices.Equal(proof, lib.Paths) {
-			return ErrTrashUnsafe
-		}
-		current, err := s.store.GetLibrary(work, id)
-		if err != nil {
-			return err
-		}
-		if current == nil || !slices.Equal(proof, current.Paths) {
-			return ErrTrashUnsafe
-		}
-		missing, err := s.store.MissingFiles(work, id)
-		if err != nil {
-			return err
-		}
-		for _, f := range missing {
-			if _, err := os.Stat(f.Path); !os.IsNotExist(err) {
-				// Files returning since the scan must be reconciled, not forgotten.
+		if automatic {
+			if allowed == nil || !allowed() || len(proof) == 0 || !slices.Equal(proof, lib.Paths) {
 				return ErrTrashUnsafe
 			}
+			current, err := s.store.GetLibrary(work, id)
+			if err != nil {
+				return err
+			}
+			if current == nil || !slices.Equal(proof, current.Paths) {
+				return ErrTrashUnsafe
+			}
+			if err := s.checkTrashRoots(work, lib); err != nil {
+				return err
+			}
+		} else if len(missing) > 0 {
+			// An intentionally empty, readable folder is eligible after manual confirmation.
+			for _, root := range lib.Paths {
+				if err := checkReadableDirectory(root); err != nil {
+					return ErrTrashNeedsScan
+				}
+			}
 		}
-		return s.checkTrashRoots(work, lib)
+		for _, f := range missing {
+			if err := work.Err(); err != nil {
+				return err
+			}
+			if !automatic && !belongsToTrashRoots(f.Path, lib.Paths) {
+				continue // A folder intentionally removed from the library can be forgotten.
+			}
+			if _, err := os.Stat(f.Path); !os.IsNotExist(err) {
+				if automatic {
+					return ErrTrashUnsafe
+				}
+				return ErrTrashNeedsScan
+			}
+		}
+		return nil
 	}
 	if err = check(); err != nil {
-		return 0, err
-	}
-	missing, err := s.store.MissingFiles(work, id)
-	if err != nil {
 		return 0, err
 	}
 	if len(missing) == 0 {
@@ -140,6 +156,29 @@ func (s *Scanner) EmptyTrash(ctx context.Context, id int64, automatic bool, befo
 		s.log.Info("emptied library trash", "library", lib.Name, "automatic", automatic, "titles", removed, "files", len(missing))
 	}
 	return removed, err
+}
+
+func checkReadableDirectory(path string) error {
+	dir, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	_, err = dir.ReadDir(1)
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}
+
+func belongsToTrashRoots(path string, roots []string) bool {
+	for _, root := range roots {
+		rel, err := filepath.Rel(root, path)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			return true
+		}
+	}
+	return false
 }
 
 // A readable directory alone may be an unmounted drive's empty mount point. Require an

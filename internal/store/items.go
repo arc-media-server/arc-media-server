@@ -877,14 +877,11 @@ func recentItemWindowSQL(q ItemQuery, limit, offset int, cutoff sql.NullInt64) (
 
 // itemFilter is the WHERE clause (and its arguments) for a listing's filters and access.
 func itemFilter(q ItemQuery) (string, []any) {
-	// Only list things that can be played: items with a present file, or series with at least one
-	// such episode.
-	where := []string{`(EXISTS (
-		SELECT 1 FROM item_files f JOIN media_files m ON m.id = f.file_id
-		WHERE f.item_id = items.id AND m.missing_since IS NULL)
-	OR (items.kind = 'series' AND EXISTS (
-		SELECT 1 FROM items c JOIN item_files f ON f.item_id = c.id JOIN media_files m ON m.id = f.file_id
-		WHERE c.parent_id = items.id AND m.missing_since IS NULL)))`}
+	visibility := playableSQL
+	if q.IncludeUnavailable {
+		visibility = cataloguedSQL
+	}
+	where := []string{visibility}
 	var args []any
 	if q.LibraryID != 0 {
 		where = append(where, "library_id = ?")

@@ -101,6 +101,7 @@ export interface MediaFile {
 }
 
 export interface Item {
+  unavailable?: boolean;
   id: string;
   library_id: number;
   kind: ItemKind;
@@ -769,6 +770,7 @@ export type DynamicRange = 'dolby_vision' | 'hdr10_plus' | 'hlg' | 'hdr10' | 'sd
 export type WatchState = 'played' | 'unstarted' | 'unwatched';
 
 export interface ItemQuery {
+  include_unavailable?: 1;
   library_id?: number;
   kind?: ItemKind;
   q?: string;

@@ -207,12 +207,12 @@
     "emptyTrashAutomatically": "Empty trash automatically",
     "enableAutomaticEmptyTrash": "Enable automatic empty trash?",
     "enableAutomaticCleanup": "Enable automatic cleanup",
-    "afterEachCompleteScan": "During maintenance, Arc can remove database records for files no longer present after a complete scan. Watch history for removed titles is lost. Leave this off if you disconnect drives temporarily.",
+    "afterEachCompleteScan": "During maintenance, Arc can remove database records for files no longer present after a complete scan. Removed titles lose their watched state and resume position. Past viewings stay in history. Leave this off if you disconnect drives temporarily.",
     "itOnlyRunsWhen": "It only runs when every library folder could be read, and saves a backup first. Your media files are never deleted.",
     "saveError": "Could not save this setting.",
     "runAll": "Run now",
     "runAllTitle": "Empty trash in all libraries?",
-    "runAllExplanation": "Check all libraries and remove database records for files no longer present. Watch history and edits for removed titles are lost. Media files are never deleted. This does not change the automatic-cleanup setting.",
+    "runAllExplanation": "Check all libraries and remove database records for files no longer present. Removed titles lose their watched state, resume position and edits. Past viewings stay in history. Media files are never deleted. This does not change the automatic-cleanup setting.",
     "runAllSafety": "Each library needs a fresh complete scan, unchanged readable folders and a known present file in each folder. Busy or unsafe libraries are skipped. A safety backup must succeed before any removal.",
     "retryIncomplete": "Retry skipped or failed libraries",
     "close": "Close",
@@ -234,7 +234,7 @@
     "remove": "Remove",
     "onlyDoThisIf": "Only do this if the files are gone for good, not on a disconnected drive. A backup is made first. Media files are never deleted.",
     "removeAll": "Remove missing titles…",
-    "explanation": "Arc removes missing-file records in {{name}}, then removes any movie, episode or show left with no files, including its watch history. Titles with another file are kept. Media files are never deleted."
+    "explanation": "Arc removes missing-file records in {{name}}, then removes any movie, episode or show left with no files, along with its watched state, resume position and edits. Past viewings stay in history. Titles with another file are kept. Media files are never deleted."
   },
   "tasks": {
     "previewsLabel": "Scrubbing previews",
@@ -252,7 +252,7 @@
     "cacheLabel": "Clean up cached files",
     "cacheDescription": "Weekly removal of cached images, previews and subtitles nothing uses any more. Your media files are never touched.",
     "emptyTrashLabel": "Empty trash automatically",
-    "emptyTrashDescription": "During maintenance, removes records for missing files after a complete scan. Watch history for removed titles is lost. Leave it off if drives may be disconnected. Media files stay untouched."
+    "emptyTrashDescription": "During maintenance, removes records for missing files after a complete scan. Removed titles lose their watched state and resume position. Past viewings stay in history. Leave it off if drives may be disconnected. Media files stay untouched."
   },
   "processing": {
     "off": "Off",

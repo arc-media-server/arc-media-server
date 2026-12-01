@@ -446,6 +446,7 @@ func New(d Deps) http.Handler {
 // itemDTO adds links and files to a stored item.
 type itemDTO struct {
 	store.Item
+	Unavailable bool `json:"unavailable,omitempty" description:"All catalogued files for this title are marked missing."`
 	// For episodes, where the caller asks for it: the series' title, and the episode's place in the
 	// profile's episode order.
 	SeriesTitle   string `json:"series_title,omitempty"`
@@ -620,7 +621,8 @@ func (s *Server) startScan(w http.ResponseWriter, r *http.Request) {
 // `reverse=1` to reverse a non-shuffle sort; paging uses a stable ID tie-breaker. Limit is 1–500
 // (default 100), offset 0–10000000; invalid or oversized bounds return 400. With title sort,
 // `jump=A` through `Z` starts at that letter boundary in the same filtered list (or the next
-// available title in the current direction). The response includes the full filtered `total` and
+// available title in the current direction). Use `include_unavailable=1` to include previously
+// catalogued titles whose files are all marked missing. The response includes the full filtered `total` and
 // actual `offset`; continue with `offset + items.length`, omitting `jump`. `letters=1` adds
 // `letters`, the filtered titles counted by the first character of their sort title in A–Z order
 // (`a`–`z`, `#` for anything else), so a client can tell where each letter starts. `unmatched=1`
@@ -657,6 +659,7 @@ func (s *Server) listItems(w http.ResponseWriter, r *http.Request) {
 	query.Resolution = q.Get("resolution")
 	query.UserID = currentUserID(r)
 	query.Unwatched = q.Get("unwatched") == "1" || q.Get("unwatched") == "true"
+	query.IncludeUnavailable = q.Get("include_unavailable") == "1"
 	query.Unmatched = q.Get("unmatched") == "1" || q.Get("unmatched") == "true"
 	query.AddedWithinDays, _ = strconv.Atoi(q.Get("added_within"))
 	query.MinRuntime, _ = strconv.Atoi(q.Get("min_runtime"))
@@ -709,6 +712,12 @@ func (s *Server) listItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := toDTOs(items)
+	if query.IncludeUnavailable {
+		if err := s.markUnavailable(r, out); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
 	if err := s.fillUserData(r, ptrs(out)); err != nil {
 		s.fail(w, err)
 		return
@@ -724,6 +733,24 @@ func (s *Server) listItems(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) markUnavailable(r *http.Request, items []itemDTO) error {
+	ids := make([]string, 0, len(items))
+	for i := range items {
+		ids = append(ids, items[i].ID)
+	}
+	missing, err := s.store.UnavailableItems(r.Context(), ids)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		items[i].Unavailable = missing[items[i].ID]
+		if items[i].Unavailable {
+			items[i].Stream = ""
+		}
+	}
+	return nil
 }
 
 // itemPage is a page of GET /api/items (typed, so the v1 contract lists its fields). Letters is
@@ -789,6 +816,9 @@ func (s *Server) itemDetails(r *http.Request, it *store.Item) (itemDTO, error) {
 		return d, err
 	}
 	d.Files = profileMediaFiles(r, files)
+	if it.Kind != "series" && len(files) > 0 {
+		d.Unavailable = !slices.ContainsFunc(files, func(file store.MediaFile) bool { return !file.Missing })
+	}
 	if err = s.addDetails(r, &d); err != nil {
 		return d, err
 	}

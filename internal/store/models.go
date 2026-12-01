@@ -180,7 +180,8 @@ type ItemQuery struct {
 	UserID    string
 	Unwatched bool
 	// Only titles Arc couldn't identify, and shows with episodes it couldn't place.
-	Unmatched bool
+	Unmatched          bool
+	IncludeUnavailable bool // Show catalogued titles whose files are all marked missing.
 	// Added in the last this many days.
 	AddedWithinDays int
 	// Runtime in minutes, at least / at most.

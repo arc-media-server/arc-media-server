@@ -125,6 +125,8 @@ func queryParameter(handler, name string) (map[string]any, error) {
 		flag("Include only unmatched/unplaced titles. Both 1 and true enable this flag.", true)
 	case "unwatched":
 		flag("Filter unwatched titles. Both 1 and true enable it; cannot conflict with watch_state.", true)
+	case "include_unavailable":
+		flag("Include previously catalogued titles with all files marked missing. Only 1 enables it.", false)
 	case "missing":
 		flag("Include metadata-only episodes without present files. Both 1 and true enable it.", true)
 	case "sort":

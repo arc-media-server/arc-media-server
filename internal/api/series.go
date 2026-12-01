@@ -345,7 +345,14 @@ func (s *Server) seasons(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	seriesDTO := toDTO(*series)
+	details := []itemDTO{toDTO(*series)}
+	if len(available) == 0 {
+		if err := s.markUnavailable(r, details); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	seriesDTO := details[0]
 	if err := s.addDetails(r, &seriesDTO); err != nil {
 		s.fail(w, err)
 		return

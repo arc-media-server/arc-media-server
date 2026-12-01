@@ -1,26 +1,34 @@
 # Empty trash
 
-Empty trash removes database records for missing files, and movies, episodes and shows whose
-files are all missing, including their watch history. It never deletes or changes media files.
-Titles with any present file remain. This is distinct from scanning and refreshing metadata.
+Web library browsing shows catalogued movies and shows whose media files are
+missing with an **Unavailable** badge. A scan can make the title available again
+when it finds the file at its expected path.
+
+Empty trash removes missing-file records and titles with no remaining present
+files. Their current watched state, resume position and edits are removed. Past
+viewings stay in history. A title with a present file is kept. Arc never deletes
+or changes media files.
 
 ## Manual cleanup
 
-An administrator can use **Manage libraries → library actions → Empty trash…**, or the
-existing **Library Health → Missing files → Remove All…**. Both use the same confirmation,
-which names the library, explains history loss and warns about disconnected drives.
-A safety database backup must succeed before any deletion. Busy libraries return a conflict;
-cleanup reserves the same exclusive slot as discovery and metadata work for the entire backup
-and deletion. Failures leave the dialog open for retry. No global unconfirmed Run now exists.
+An administrator can use **Manage libraries → library actions → Empty trash…**, or
+**Library Health → Missing files → Remove All…**. Each uses the same confirmation.
+Cleanup shares the library's exclusive work slot and requires a safety database
+backup. Before backup and again before deletion, Arc verifies the configured
+folders are readable and checks missing paths that still belong to a configured
+folder. If a file returned or a path cannot be checked, Arc asks for a scan and
+removes nothing. An intentionally emptied readable folder can be cleaned up
+through this library-specific action.
+
+**Settings → Maintenance → Empty trash automatically → Run now** checks all
+libraries using the automatic safeguards below. It can be run with automatic
+cleanup turned off. Busy libraries and libraries without current scan proof
+are skipped.
 
 ## Optional automatic cleanup
 
-**Settings → Maintenance → Empty trash automatically** is **Off by default**, including on
-upgrades. Enabling it requires confirmation. Turning it off saves immediately. This differs
-from Plex's default intentionally: retaining history on disconnected drives is more valuable
-than silently removing entries. Decision recorded on GitHub #80; implementation tracked by #204.
-The opt-in EmptyTrashControl is integrated into the task list merged by #202. Its manual
-action is Choose library, leading to the library-specific confirmation; other tasks retain Run now.
+**Settings → Maintenance → Empty trash automatically** is off by default.
+Enabling it requires confirmation. Turning it off saves immediately.
 
 When enabled, the worker checks once a minute, only during the server-local maintenance window
 and while playback/discovery/foreground library work is quiet. It is independent of whether

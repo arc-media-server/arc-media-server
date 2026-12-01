@@ -154,7 +154,7 @@ export function LibraryPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [selecting]);
   const unit = kindUnit(lib?.kind)[0];
-  const query: ItemQuery = { library_id: Number(id), kind: lib?.kind === 'shows' ? 'series' : 'movie', sort, reverse, limit: 500, ...filters };
+  const query: ItemQuery = { library_id: Number(id), include_unavailable: 1, kind: lib?.kind === 'shows' ? 'series' : 'movie', sort, reverse, limit: 500, ...filters };
   const items = useInfiniteQuery({
     queryKey: ['items', 'browse', query],
     // The first page also says where each letter starts, for the A–Z rail.

@@ -56,3 +56,38 @@ func (s *Store) SeenLibraryFiles(ctx context.Context, libraryID, seenAt int64) (
 	}
 	return result, rows.Err()
 }
+
+// cataloguedSQL still requires a linked file. Provider-only episodes or shows
+// that have never had a file do not belong in a library's trash.
+const cataloguedSQL = `(EXISTS (
+	SELECT 1 FROM item_files f WHERE f.item_id = items.id)
+	OR (items.kind = 'series' AND EXISTS (
+		SELECT 1 FROM items c JOIN item_files f ON f.item_id = c.id
+		WHERE c.parent_id = items.id)))`
+
+// UnavailableItems reports fully missing titles from a bounded page of
+// already access-checked catalog items, or the title being opened.
+func (s *Store) UnavailableItems(ctx context.Context, ids []string) (map[string]bool, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM items WHERE id IN (`+placeholders(len(ids))+`)
+		AND `+cataloguedSQL+` AND NOT `+playableSQL, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	unavailable := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		unavailable[id] = true
+	}
+	return unavailable, rows.Err()
+}

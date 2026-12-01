@@ -72,7 +72,7 @@ export function CardActions({ item, title, hover, landscape, arc, menuOpen, onMe
   const { t } = useTranslation('common');
   const play = usePlayer();
   const [starting, setStarting] = useState(false);
-  const playable = item.kind === 'series' || !!item.stream_url;
+  const playable = !item.unavailable && (item.kind === 'series' || !!item.stream_url);
   const start = async () => {
     if (item.kind !== 'series') return play(nowPlayingFor(item));
     setStarting(true);
@@ -207,7 +207,7 @@ function CardMenuBody({ item, open, onBusy, onNote, onRemove }: { item: Item; op
   useEffect(() => { if (queue.error) fail(queue.error); }, [queue.error]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (analysis.started) onNote(analysis.message); }, [analysis.started, analysis.message, onNote]);
   useEffect(() => { if (analysis.error) fail(analysis.error); }, [analysis.error]); // eslint-disable-line react-hooks/exhaustive-deps
-  const playable = item.kind === 'series' || !!item.stream_url;
+  const playable = !item.unavailable && (item.kind === 'series' || !!item.stream_url);
   return (
     <>
       {open && (

@@ -29,6 +29,17 @@ func TestEmptyTrash(t *testing.T) {
 	both := movie("both", "/m/both-1.mkv")
 	st.SetFileItems(ctx, file("/m/both-2.mkv"), []string{both}, 0)
 
+	user, err := st.CreateUser(ctx, "Trash fixture", false, "blue", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetPlayed(ctx, user.ID, []string{gone}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddPlay(ctx, Play{UserID: user.ID, ItemID: gone, Kind: "movie", LibraryID: lib, Title: "gone"}); err != nil {
+		t.Fatal(err)
+	}
+
 	// A later scan sees only here.mkv and both-2.mkv.
 	for _, p := range []string{"/m/here.mkv", "/m/both-2.mkv"} {
 		f, _ := st.GetFileByPath(ctx, p)
@@ -36,6 +47,15 @@ func TestEmptyTrash(t *testing.T) {
 	}
 	if _, err := st.MarkMissing(ctx, lib, 200, 300); err != nil {
 		t.Fatal(err)
+	}
+
+	browse, total, err := st.ListItems(ctx, ItemQuery{LibraryID: lib, IncludeUnavailable: true})
+	if err != nil || total != 3 || len(browse) != 3 {
+		t.Fatalf("browse omitted a missing movie: %v, %d, %v", browse, total, err)
+	}
+	missing, err := st.UnavailableItems(ctx, []string{gone, here, both})
+	if err != nil || len(missing) != 1 || !missing[gone] {
+		t.Fatalf("unavailable titles: %v %v", missing, err)
 	}
 
 	// A single title with a file still present can't be removed.
@@ -58,6 +78,12 @@ func TestEmptyTrash(t *testing.T) {
 	}
 	if f, _ := st.GetFileByPath(ctx, "/m/both-1.mkv"); f != nil {
 		t.Error("the missing copy of 'both' should be forgotten")
+	}
+	if data, err := st.UserDataFor(ctx, user.ID, []string{gone}); err != nil || len(data) != 0 {
+		t.Fatalf("deleted item still has current watch state: %v %v", data, err)
+	}
+	if history, err := st.Plays(ctx, PlayFilter{UserID: user.ID}); err != nil || len(history) != 1 || history[0].ItemID != gone {
+		t.Fatalf("historical viewing was lost: %v %v", history, err)
 	}
 }
 

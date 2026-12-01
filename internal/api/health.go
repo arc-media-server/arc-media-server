@@ -165,7 +165,7 @@ func (s *Server) emptyTrash(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"removed": 0, "skipped": reason})
 		return
 	}
-	if errors.Is(err, scanner.ErrLibraryBusy) {
+	if errors.Is(err, scanner.ErrLibraryBusy) || errors.Is(err, scanner.ErrTrashNeedsScan) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
