@@ -800,6 +800,7 @@ export interface ItemQuery {
   min_rating?: number;
   /** Any of these words in the title, tagline or description, comma-separated. */
   about?: string;
+  seasonal?: 'christmas';
   limit?: number;
   offset?: number;
   /** Start at this A–Z title boundary; only with title sort. Omit for later offset pages. */

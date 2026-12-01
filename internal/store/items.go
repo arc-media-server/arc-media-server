@@ -991,6 +991,9 @@ func itemFilter(q ItemQuery) (string, []any) {
 		where = append(where, "rating >= ?")
 		args = append(args, q.MinRating)
 	}
+	if q.Christmas {
+		where = append(where, christmasFilmSQL)
+	}
 	var about []string
 	for _, w := range q.About {
 		if w = strings.TrimSpace(w); w != "" {

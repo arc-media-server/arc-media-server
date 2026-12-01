@@ -33,6 +33,7 @@ test('English built-in labels, seasonal dates and filter summaries preserve thei
   assert.equal(home.rowTitle(rows.find(row => row.id === 'continue')), 'Continue Watching');
   assert.equal(home.rowTitle(rows.find(row => row.id === 'recent:7')), 'Recently Added in Continue Watching <&>');
   assert.equal(home.currentSeason(new Date(2026, 9, 27)).title, 'Horror for Halloween');
+  assert.deepEqual(home.currentSeason(new Date(2026, 11, 1)).query, { kind: 'movie', seasonal: 'christmas', sort: 'shuffle' });
   assert.equal(format.month(2), 'Feb');
   assert.equal(format.month(10), 'Oct');
   assert.equal(filters.sortSummary('imdb'), 'by title');

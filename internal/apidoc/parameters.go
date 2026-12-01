@@ -176,6 +176,8 @@ func queryParameter(handler, name string) (map[string]any, error) {
 			required = true
 			schema["minLength"] = 1
 		}
+	case "seasonal":
+		enumeration("Christmas films identified by a festive title or an exact Christmas metadata keyword.", "christmas")
 	case "about":
 		description = "Comma-separated terms matched in title, tagline, description or metadata keywords."
 	case "genre":

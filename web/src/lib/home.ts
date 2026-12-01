@@ -50,7 +50,7 @@ export const seasons: Season[] = [
     get title() { return i18n.t('home:seasonal.christmas'); },
     from: [12, 1],
     to: [12, 31],
-    query: { kind: 'movie', about: 'christmas,santa,xmas,north pole,reindeer,elves', sort: 'shuffle' },
+    query: { kind: 'movie', seasonal: 'christmas', sort: 'shuffle' },
   },
 ];
 
