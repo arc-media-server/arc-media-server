@@ -22,6 +22,7 @@ export function SearchPage() {
   });
 
   const d = results.data;
+  const titleKinds = d?.top_title_kind === 'series' ? ['series', 'movie'] : ['movie', 'series'];
   const none = d && !d.movies.length && !d.shows.length && !d.episodes.length && !d.people.length && !d.collections.length && !d.genres.length;
 
   return (
@@ -39,16 +40,15 @@ export function SearchPage() {
           </EmptyState>
         ) : (
           <>
-            {d.movies.length > 0 && (
-              <Section title={t('search:sections.movies')}>
-                <PosterGrid items={d.movies} hover={{}} />
-              </Section>
-            )}
-            {d.shows.length > 0 && (
-              <Section title={t('search:sections.shows')}>
-                <PosterGrid items={d.shows} hover={{}} />
-              </Section>
-            )}
+            {titleKinds.map(kind => {
+              const movies = kind === 'movie';
+              const items = movies ? d.movies : d.shows;
+              return items.length > 0 && (
+                <Section key={kind} title={movies ? t('search:sections.movies') : t('search:sections.shows')}>
+                  <PosterGrid items={items} hover={{}} />
+                </Section>
+              );
+            })}
             {d.people.length > 0 && (
               <Section title={t('search:sections.people')}>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-x-4 gap-y-6">

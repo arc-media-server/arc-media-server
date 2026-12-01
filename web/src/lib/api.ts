@@ -1539,6 +1539,7 @@ export interface PersonCredit {
 }
 
 export interface SearchResults {
+  top_title_kind?: 'movie' | 'series';
   movies: Item[];
   shows: Item[];
   episodes: Item[];

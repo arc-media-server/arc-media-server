@@ -442,7 +442,7 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/api/search` | profile | ?q=... finds movies, shows, episodes, people, collections and genres, best matches first. Accents, case and punctuation don't matter, and small typos are forgiven. |
+| GET | `/api/search` | profile | ?q=... finds movies, shows, episodes, people, collections and genres, best matches first. Accents, case and punctuation don't matter, and small typos are forgiven. top_title_kind identifies the category of the strongest movie or show match. |
 
 ### series
 
