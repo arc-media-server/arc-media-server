@@ -627,7 +627,8 @@ func (s *Server) startScan(w http.ResponseWriter, r *http.Request) {
 // keeps titles Arc couldn't identify and shows with episodes it couldn't place. Resolutions:
 // 4k, 1080, 720, sd. `language` is an original language (2-letter code). `added_within` is days,
 // runtimes are minutes, `about` is comma-separated words to find in the title, tagline,
-// description or TMDB keywords. Repeat `label` to match ANY supplied label (case-insensitive);
+// description or TMDB keywords. `seasonal=christmas` uses film titles and exact Christmas keywords.
+// Repeat `label` to match ANY supplied label (case-insensitive);
 // profile exclude_labels still takes precedence.
 func (s *Server) listItems(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -661,6 +662,14 @@ func (s *Server) listItems(w http.ResponseWriter, r *http.Request) {
 	query.MinRuntime, _ = strconv.Atoi(q.Get("min_runtime"))
 	query.MaxRuntime, _ = strconv.Atoi(q.Get("max_runtime"))
 	query.MinRating, _ = strconv.ParseFloat(q.Get("min_rating"), 64)
+	switch q.Get("seasonal") {
+	case "":
+	case "christmas":
+		query.Christmas = true
+	default:
+		writeError(w, http.StatusBadRequest, "unknown seasonal filter")
+		return
+	}
 	if v := q.Get("about"); v != "" {
 		query.About = strings.Split(v, ",")
 	}

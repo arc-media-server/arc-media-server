@@ -187,7 +187,8 @@ type ItemQuery struct {
 	MinRuntime, MaxRuntime int
 	MinRating              float64
 	// Any of these words in the title, tagline or description (e.g. "christmas", "santa").
-	About []string
+	About     []string
+	Christmas bool // Christmas titles or exact festive metadata keywords
 	// For UserID's watch state: titles not started (nothing watched or part-watched, for a show
 	// none of its episodes), titles watched (a show: any episode; an episode: itself), and titles
 	// finished before this time (unix seconds) and not played since.

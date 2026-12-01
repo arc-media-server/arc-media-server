@@ -110,6 +110,20 @@ test('filters: video formats from the library, watch status, and the address kee
   await expect(grid.getByText('Remux Movie', { exact: true })).toHaveCount(0);
 });
 
+test('Christmas Home row excludes incidental plot matches', async ({ page }) => {
+  const { items } = await seed(page);
+  const festive = items.find(item => item.title === 'Remux Movie')!;
+  const incidental = items.find(item => item.title === 'Transcode Movie')!;
+  expect((await page.request.patch(`/api/items/${festive.id}`, { data: { title: 'Christmas: The Special' } })).ok()).toBe(true);
+  expect((await page.request.patch(`/api/items/${incidental.id}`, { data: { overview: 'Soldiers find themselves hunted.' } })).ok()).toBe(true);
+
+  await page.clock.setFixedTime(new Date('2026-12-15T12:00:00Z'));
+  await page.goto('/');
+  const row = page.getByRole('region', { name: 'Christmas Films', exact: true });
+  await expect(row.getByText('Christmas: The Special', { exact: true }).first()).toBeVisible();
+  await expect(row.getByText('Transcode Movie', { exact: true })).toHaveCount(0);
+});
+
 test('filters: a custom Home row can be made of a video format', async ({ page }) => {
   const { lib } = await seed(page);
   const prefs = await (await page.request.get('/api/me/prefs')).json();
