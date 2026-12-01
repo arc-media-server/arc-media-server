@@ -21,6 +21,19 @@ func (s *Scanner) RefreshSeries(ctx context.Context, lib *store.Library, id stri
 	return s.refreshSeries(ctx, lib, id, deep, before, nil)
 }
 
+type refreshedEpisodesKey struct{}
+
+// RefreshSeriesEpisodes returns the episode IDs saved by this request so the
+// caller can acknowledge them in the current display order.
+func (s *Scanner) RefreshSeriesEpisodes(ctx context.Context, lib *store.Library, id string, deep bool) (map[string]bool, error) {
+	episodes := make(map[string]bool)
+	ctx = context.WithValue(ctx, refreshedEpisodesKey{}, episodes)
+	if err := s.RefreshSeries(ctx, lib, id, deep, nil); err != nil {
+		return nil, err
+	}
+	return episodes, nil
+}
+
 // refreshSeries is RefreshSeries reporting to an Activity task the caller already started (nil
 // starts "Refreshing <title>"). It finishes the task, unless the library is busy: then it returns
 // ErrLibraryBusy and leaves the task untouched for the caller to try again with.

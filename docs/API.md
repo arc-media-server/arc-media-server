@@ -457,7 +457,7 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 | DELETE | `/api/series/{id}/orderings/{oid}` | admin | (custom orderings only) |
 | PUT | `/api/series/{id}/orderings/{oid}/entries/{eid}` | admin | {"season_number": 1, "episode_number": 5} Manually positions an episode. Manual positions survive metadata refreshes. |
 | DELETE | `/api/series/{id}/orderings/{oid}/entries/{eid}` | admin | Removes a manual position; provider orderings restore their own on the next refresh. |
-| POST | `/api/series/{id}/refresh` | admin | ?deep=1 re-fetches metadata and orderings now. |
+| POST | `/api/series/{id}/refresh` | admin | ?deep=1 re-fetches metadata and orderings now. The response identifies which seasons in the display order contain refreshed episodes. |
 | GET | `/api/series/{id}/season-art` | admin | Lists a show's seasons (in aired order, which season posters belong to) with the poster each uses. |
 | PATCH | `/api/series/{id}/seasons/{n}` | admin | ?ordering=<id> {"name", "overview", "locked_fields"} changes a season's name and summary in an episode order (the show's display order by default). Fields sent are locked so refreshes keep them; "locked_fields" replaces the locked set. |
 | GET | `/api/series/{id}/seasons/{n}/artwork` | admin | Lists the posters TMDB has for a season. |

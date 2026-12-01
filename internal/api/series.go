@@ -61,6 +61,19 @@ func (s *Server) listOrderings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.writeOrderings(w, r, series, lib, nil)
+}
+
+type orderingsDTO struct {
+	DisplayOrderingID int64            `json:"display_ordering_id"`
+	DisplayChoiceID   int64            `json:"display_choice_id"`
+	SourceOrdering    string           `json:"source_ordering"`
+	Orderings         []store.Ordering `json:"orderings" api:"nullable"`
+	InlineSpecials    bool             `json:"inline_specials"`
+	RefreshedSeasons  []int            `json:"refreshed_seasons,omitempty" description:"Display seasons containing an episode saved by this refresh. Only included on the refresh response."`
+}
+
+func (s *Server) writeOrderings(w http.ResponseWriter, r *http.Request, series *store.Item, lib *store.Library, refreshed map[string]bool) {
 	orderings, err := s.store.ListOrderings(r.Context(), series.ID)
 	if err != nil {
 		s.fail(w, err)
@@ -81,13 +94,26 @@ func (s *Server) listOrderings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"display_ordering_id": display,
-		"display_choice_id":   choice,
-		"source_ordering":     cmp.Or(series.SourceOrdering, lib.SourceOrdering),
-		"orderings":           orderings,
-		"inline_specials":     inline,
-	})
+	out := orderingsDTO{
+		DisplayOrderingID: display, DisplayChoiceID: choice,
+		SourceOrdering: cmp.Or(series.SourceOrdering, lib.SourceOrdering),
+		Orderings:      orderings, InlineSpecials: inline,
+	}
+	if len(refreshed) > 0 && display != 0 {
+		entries, err := s.store.DisplayEntries(r.Context(), display)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		seen := map[int]bool{}
+		for _, entry := range entries {
+			if refreshed[entry.EpisodeID] && !seen[entry.GroupSeason] {
+				out.RefreshedSeasons = append(out.RefreshedSeasons, entry.GroupSeason)
+				seen[entry.GroupSeason] = true
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // setSpecials: PATCH /api/series/{id}/specials {"inline_specials": true|false|null} (null is Off)
@@ -485,19 +511,20 @@ func (s *Server) clearEntry(w http.ResponseWriter, r *http.Request) {
 }
 
 // refreshSeries: POST /api/series/{id}/refresh?deep=1 re-fetches metadata and orderings now.
+// The response identifies which seasons in the display order contain refreshed episodes.
 func (s *Server) refreshSeries(w http.ResponseWriter, r *http.Request) {
 	series, lib, ok := s.seriesFromPath(w, r)
 	if !ok {
 		return
 	}
 	deep := r.URL.Query().Get("deep") == "1"
-	err := s.scanner.RefreshSeries(r.Context(), lib, series.ID, deep, nil)
+	refreshed, err := s.scanner.RefreshSeriesEpisodes(r.Context(), lib, series.ID, deep)
 	if err != nil {
 		s.log.Warn("series refresh failed", "series", series.Title, "err", err)
 		writeError(w, http.StatusBadGateway, "refresh failed: "+err.Error())
 		return
 	}
-	s.listOrderings(w, r)
+	s.writeOrderings(w, r, series, lib, refreshed)
 }
 
 // unmatched: GET /api/libraries/{id}/unmatched lists items that need attention.

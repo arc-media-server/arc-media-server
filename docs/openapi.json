@@ -3484,6 +3484,50 @@
         ],
         "type": "object"
       },
+      "Orderings": {
+        "properties": {
+          "display_choice_id": {
+            "type": "integer"
+          },
+          "display_ordering_id": {
+            "type": "integer"
+          },
+          "inline_specials": {
+            "type": "boolean"
+          },
+          "orderings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Ordering"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refreshed_seasons": {
+            "description": "Display seasons containing an episode saved by this refresh. Only included on the refresh response.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "source_ordering": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_choice_id",
+          "display_ordering_id",
+          "inline_specials",
+          "orderings",
+          "source_ordering"
+        ],
+        "type": "object"
+      },
       "Out": {
         "properties": {
           "collections": {
@@ -35708,41 +35752,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "display_choice_id": {
-                      "type": "integer"
-                    },
-                    "display_ordering_id": {
-                      "type": "integer"
-                    },
-                    "inline_specials": {
-                      "type": "boolean"
-                    },
-                    "orderings": {
-                      "anyOf": [
-                        {
-                          "items": {
-                            "$ref": "#/components/schemas/Ordering"
-                          },
-                          "type": "array"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "source_ordering": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "display_choice_id",
-                    "display_ordering_id",
-                    "inline_specials",
-                    "orderings",
-                    "source_ordering"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Orderings"
                 }
               }
             },
@@ -35891,41 +35901,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "display_choice_id": {
-                      "type": "integer"
-                    },
-                    "display_ordering_id": {
-                      "type": "integer"
-                    },
-                    "inline_specials": {
-                      "type": "boolean"
-                    },
-                    "orderings": {
-                      "anyOf": [
-                        {
-                          "items": {
-                            "$ref": "#/components/schemas/Ordering"
-                          },
-                          "type": "array"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "source_ordering": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "display_choice_id",
-                    "display_ordering_id",
-                    "inline_specials",
-                    "orderings",
-                    "source_ordering"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Orderings"
                 }
               }
             },
@@ -36676,7 +36652,7 @@
     },
     "/series/{id}/refresh": {
       "post": {
-        "description": "?deep=1 re-fetches metadata and orderings now.\n\nWho may call it: **admin**.",
+        "description": "?deep=1 re-fetches metadata and orderings now. The response identifies which seasons in the display order contain refreshed episodes.\n\nWho may call it: **admin**.",
         "operationId": "refreshSeries",
         "parameters": [
           {
@@ -36708,41 +36684,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "display_choice_id": {
-                      "type": "integer"
-                    },
-                    "display_ordering_id": {
-                      "type": "integer"
-                    },
-                    "inline_specials": {
-                      "type": "boolean"
-                    },
-                    "orderings": {
-                      "anyOf": [
-                        {
-                          "items": {
-                            "$ref": "#/components/schemas/Ordering"
-                          },
-                          "type": "array"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "source_ordering": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "display_choice_id",
-                    "display_ordering_id",
-                    "inline_specials",
-                    "orderings",
-                    "source_ordering"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Orderings"
                 }
               }
             },
@@ -38364,41 +38306,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "display_choice_id": {
-                      "type": "integer"
-                    },
-                    "display_ordering_id": {
-                      "type": "integer"
-                    },
-                    "inline_specials": {
-                      "type": "boolean"
-                    },
-                    "orderings": {
-                      "anyOf": [
-                        {
-                          "items": {
-                            "$ref": "#/components/schemas/Ordering"
-                          },
-                          "type": "array"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "source_ordering": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "display_choice_id",
-                    "display_ordering_id",
-                    "inline_specials",
-                    "orderings",
-                    "source_ordering"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/Orderings"
                 }
               }
             },

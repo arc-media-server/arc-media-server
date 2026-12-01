@@ -30,7 +30,7 @@ import { StarRating, WatchlistButton } from '@/components/Rating';
 import { SimilarRow } from '@/components/Similar';
 import { episodeCode, ProgressBar, progressOf } from '@/components/WatchState';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { MetadataRefreshOverlay, MetadataRefreshStatus, useMetadataRefresh } from '@/components/MetadataRefresh';
+import { MetadataRefreshOverlay, MetadataRefreshStatus, MetadataUpdatedOverlay, useMetadataRefresh } from '@/components/MetadataRefresh';
 import { PosterCard } from '@/components/PosterCard';
 import { RowShell } from '@/components/RowShell';
 import { cardClass } from '@/components/MediaRow';
@@ -67,11 +67,11 @@ export function SeriesPage() {
   const { orderings, seasons, libraries } = useSeasons(id);
 
   const refresh = useMutation({
-    mutationFn: () => api.refreshSeries(id!),
+    mutationFn: (seriesID: string) => api.refreshSeries(seriesID),
     onSettled: () => { void qc.invalidateQueries({ queryKey: ['activity'] }); },
-    onSuccess: (data) => {
-      qc.setQueryData(['orderings', id], data);
-      return qc.invalidateQueries({ queryKey: ['seasons', id] });
+    onSuccess: ({ refreshed_seasons: _refreshedSeasons, ...data }, seriesID) => {
+      qc.setQueryData(['orderings', seriesID], data);
+      return qc.invalidateQueries({ queryKey: ['seasons', seriesID] });
     },
   });
 
@@ -92,6 +92,8 @@ export function SeriesPage() {
   const details = detailParts(series);
   const refreshingSeasons = data.seasons.filter(season => metadata.seasons.has(season.season_number));
   const updatingSeason = refreshingSeasons.length === 1 ? refreshingSeasons[0].name : undefined;
+  const refreshed = admin && refresh.isSuccess && refresh.variables === id && refresh.data.display_ordering_id === data.ordering?.id
+    ? refresh.data.refreshed_seasons ?? [] : [];
 
   return (
     <Page className="pb-20">
@@ -136,7 +138,7 @@ export function SeriesPage() {
           <TrailerButton extras={series.extras} title={series.title} />
           {available > 0 && <WatchedButton itemId={series.id} watched={series.unwatched_count === 0} />}
           <WatchlistButton item={series} />
-          <MoreMenu item={series} admin={admin} playable={available > 0} onOpen={openDialog} onRefresh={() => refresh.mutate()} refreshing={refresh.isPending} onAnalyze={analysis.analyze} analyzing={analysis.analyzing} />
+          <MoreMenu item={series} admin={admin} playable={available > 0} onOpen={openDialog} onRefresh={() => refresh.mutate(series.id)} refreshing={refresh.isPending} onAnalyze={analysis.analyze} analyzing={analysis.analyzing} />
         </div>
         <div className="mt-6 grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_minmax(200px,0.6fr)]">
           {series.overview && <Synopsis key={series.id} text={series.overview} />}
@@ -145,11 +147,11 @@ export function SeriesPage() {
       </TitleHero>
 
       <div className="space-y-2 px-6 md:px-10">
-        <ErrorNotice error={refresh.error} onRetry={() => refresh.mutate()} />
+        <ErrorNotice error={refresh.error} onRetry={() => refresh.mutate(series.id)} />
         {analysis.notice}
         <ErrorNotice error={orderings.error} onRetry={() => void orderings.refetch()} />
       </div>
-      <SeasonsRow data={data} refreshing={metadata.seasons} />
+      <SeasonsRow data={data} refreshing={metadata.seasons} refreshed={refreshed} refreshID={refresh.submittedAt} />
       <CastRow credits={series.credits} />
       <CollectionRows item={series} />
       <SimilarRow item={series} />
@@ -165,14 +167,25 @@ export function SeriesPage() {
  * The show's seasons as posters (as Plex), each opening its own page with its overview and
  * episodes. Episodes the show's order doesn't place get a card of their own, so nothing goes missing.
  */
-function SeasonsRow({ data, refreshing }: { data: SeasonsResponse; refreshing: Set<number> }) {
+function SeasonsRow({ data, refreshing, refreshed, refreshID }: {
+  data: SeasonsResponse;
+  refreshing: Set<number>;
+  refreshed: number[];
+  refreshID: number;
+}) {
   const { t } = useTranslation('titles');
   const series = data.series;
+  const completed = new Set(refreshed);
+  const completedInDisplayOrder = data.seasons.filter(season => completed.has(season.season_number));
+  // Keep a visible stagger for short shows and bound the duration for long ones.
+  const delay = Math.min(0.2, 1.2 / Math.max(1, completedInDisplayOrder.length - 1));
+  const completions = new Map(completedInDisplayOrder.map((season, index) => [season.season_number, index * delay]));
   return (
     <RowShell title={t('titles:series.seasonsRow')} empty={data.seasons.length === 0 && data.unplaced.length === 0} className="mt-8">
       {data.seasons.map((season) => {
         const available = season.episodes.filter((e) => e.available);
         const unwatched = available.filter((e) => !e.user_data?.played).length;
+        const completion = completions.get(season.season_number);
         return (
           <PosterCard
             key={season.season_number}
@@ -180,7 +193,9 @@ function SeasonsRow({ data, refreshing }: { data: SeasonsResponse; refreshing: S
             className={cardClass('poster')}
             overrides={{
               image: season.poster,
-              posterOverlay: refreshing.has(season.season_number) && <MetadataRefreshOverlay />,
+              posterOverlay: completion !== undefined
+                ? <MetadataUpdatedOverlay key={refreshID} delay={completion} />
+                : refreshing.has(season.season_number) && <MetadataRefreshOverlay />,
               title: season.name,
               subtitle: available.length === season.episodes.length
                 ? t('titles:series.availableEpisodes', { count: available.length })

@@ -482,6 +482,7 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 		}
 	}
 	itemFor := map[int64]string{}
+	refreshed, _ := ctx.Value(refreshedEpisodesKey{}).(map[string]bool)
 	early, _ := ctx.Value(episodeMetadataRetryKey{}).(map[string]store.EpisodeMetadataIssues)
 	currentWork(ctx).Update("Saving episodes", "Saving provider episode metadata")
 	currentWork(ctx).Progress(0, len(canonOrder))
@@ -543,6 +544,9 @@ func (s *Scanner) syncSeriesMetadata(ctx context.Context, lib *store.Library, se
 		}
 
 		itemFor[cid] = itemID
+		if refreshed != nil {
+			refreshed[itemID] = true
+		}
 		if placed {
 			seasonRemaining[season]--
 			if seasonRemaining[season] == 0 {
