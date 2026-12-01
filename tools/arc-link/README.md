@@ -65,3 +65,44 @@ offer no guarantee against distributed quota exhaustion. Monitor requests and D1
 during the free-tier pilot. Polling is read-only, and expired records are rejected immediately
 and removed in bounded batches by cron. Unexpected request failures return a generic 503 and
 emit a fixed diagnostic message. The Worker keeps session credentials and media off Cloudflare.
+
+## Browser-only staging pilot
+
+The optional **TV linking pilot** page plays the role of a fresh TV. A second browser approves
+the code in Arc's usual **Link a Device** page. The pilot shows the offered HTTPS origin before
+connecting to it. After the direct claim it shows which profile and libraries Arc granted. It can
+test profile selection, PIN unlock and device sign-out. It keeps the key and device session in
+memory for the lifetime of the page.
+
+For a remote pilot, use an isolated staging Worker, an isolated D1 database, and an Arc staging
+instance with the shared web approval API. Give Arc a public HTTPS hostname under **Settings →
+Access & devices → Remote access**, and set the server's `AMS_LINK_SERVICE_URL` to the staging
+Worker origin. Serve the pilot on the Worker origin so it can reach `/v1/pairings/*` directly.
+The Arc calls use its versioned bearer API and omit cookies across origins. Arc needs a trusted
+TLS certificate on the advertised hostname for a regular browser.
+
+The Worker ships with `PILOT_ENABLED=false`. In a copy of the Worker config for staging, set a
+distinct Worker name, the test D1 database ID, the preview hostname, and
+`PILOT_ENABLED="true"`. Apply the D1 migration and deploy that config. The test page is at
+`/pilot/`. For local development, apply the local migration first and run:
+
+```sh
+npx wrangler@4.50.0 dev --local --var PILOT_ENABLED:true
+```
+
+Use the preview hostname or localhost to open the page itself. Use a staging Arc HTTPS
+hostname for the direct claim, including when the Worker is running locally.
+
+1. Open the pilot from the test device's browser. For the remote check, use mobile data or a
+   different network from the Arc server. Select **Start linking**.
+2. For household access, enter both codes while signed in as Arc's owner. Choose one
+   non-admin household profile with a PIN. Confirm the server address on the test page,
+   unlock the profile, and check that only its library access is shown.
+3. For a friend, create a fresh invite in staging. Accept it in another browser and choose
+   **Link a TV**. Enter the new codes and approve as the friend. The test page should show
+   that friend directly, with that friend's library access.
+4. Select **Sign out test device** after each run. If a tab closes before sign-out, the staging
+   owner can revoke that device in **Settings → Access & devices → Devices**.
+
+The page exercises browser-to-Worker and browser-to-Arc pairing. Native app startup and media
+playback are separate acceptance checks.

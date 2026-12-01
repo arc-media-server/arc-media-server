@@ -4,6 +4,14 @@ const tokenPattern = /^[a-f0-9]{64}$/;
 const codePattern = /^[2-9A-HJ-NP-Z]{8}$/;
 const encoder = new TextEncoder();
 
+// Only these assets are served, and only on a staging Worker with the pilot enabled.
+const pilotAssets = new Map([
+  ["/pilot", "/index.html"],
+  ["/pilot/", "/index.html"],
+  ["/pilot/client.js", "/client.js"],
+  ["/pilot/styles.css", "/styles.css"],
+]);
+
 const routes = new Map([
   ["/v1/pairings/start", ["START_LIMIT", start]],
   ["/v1/pairings/lookup", ["APPROVAL_LIMIT", lookup]],
@@ -14,6 +22,17 @@ const routes = new Map([
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const asset = pilotAssets.get(url.pathname);
+    if (asset && !url.search && env.PILOT_ENABLED === "true" && request.method === "GET") {
+      url.pathname = asset;
+      const response = await env.PILOT_ASSETS.fetch(new Request(url));
+      const headers = new Headers(response.headers);
+      headers.set("Cache-Control", "no-store");
+      headers.set("Referrer-Policy", "no-referrer");
+      headers.set("X-Content-Type-Options", "nosniff");
+      headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+      return new Response(response.body, { status: response.status, headers });
+    }
     const route = routes.get(url.pathname);
     if (!route || url.search) return reply(404, { error: "route_not_found" });
     if (request.method !== "POST") return reply(405, { error: "method_not_allowed" }, { Allow: "POST" });
