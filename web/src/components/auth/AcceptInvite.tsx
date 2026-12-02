@@ -12,9 +12,9 @@ export function AcceptInvite({ token }: { token: string }) {
   const invite = useQuery({ queryKey: ['invite', token], queryFn: () => api.invite(token), retry: false });
   const [password, setPassword] = useState('');
   const accept = useMutation({
-    mutationFn: (_destination: '/' | '/link') => api.acceptInvite(token, password),
+    mutationFn: () => api.acceptInvite(token, password),
     // A full load, so the app starts afresh at Home as them.
-    onSuccess: (_data, destination) => window.location.replace(destination),
+    onSuccess: () => window.location.replace('/'),
   });
   return (
     <AuthScreen>
@@ -33,7 +33,7 @@ export function AcceptInvite({ token }: { token: string }) {
               className="mt-6 space-y-4"
               onSubmit={(e) => {
                 e.preventDefault();
-                accept.mutate('/');
+                accept.mutate();
               }}
             >
               <label className="block">
@@ -52,10 +52,6 @@ export function AcceptInvite({ token }: { token: string }) {
               {accept.error && <p className="text-sm text-warning">{accept.error.message}</p>}
               <Button type="submit" variant="primary" size="lg" className="w-full" disabled={password.length < 8 || !invite.data || accept.isPending}>
                 {accept.isPending && <Loader2 className="animate-spin" />}{' '}{t('auth:invite.start')}</Button>
-              <Button type="button" variant="secondary" size="lg" className="w-full" disabled={password.length < 8 || !invite.data || accept.isPending}
-                onClick={() => accept.mutate('/link')}>
-                {t('auth:invite.linkTV')}
-              </Button>
             </form>
           </>
         )}

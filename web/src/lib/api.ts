@@ -1363,9 +1363,6 @@ export const api = {
     request<{ track: SubtitleTrack; cues: SubtitleCue[] }>('GET', `/api/items/${itemId}/subtitles/${track}${query({ file: fileId })}`),
   /** A link to a stream that a Chromecast or Apple TV can open itself. */
   approveLink: (code: string) => request<{ device: string }>('POST', '/api/auth/link/approve', { code }),
-  lookupSharedLink: (code: string) => request<{ device: string; request_id: string; single_code?: boolean }>('POST', '/api/auth/link/shared/lookup', { code }),
-  approveSharedLink: (data: { code: string; request_id: string; verification: string; scope: 'friend' | 'household' }) =>
-    request<{ device: string }>('POST', '/api/auth/link/shared/approve', data),
   createToolToken: (name: string) => request<{ token: string }>('POST', '/api/v1/devices/tools', { name }),
   devices: () => request<Device[]>('GET', '/api/devices'),
   signOutDevice: (id: string) => request<void>('DELETE', `/api/devices/${id}`),
