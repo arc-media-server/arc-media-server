@@ -250,6 +250,23 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash, userID, via, userA
 	return err
 }
 
+// CreateFriendHandoffSession copies only a live friend browser session into a named device session.
+func (s *Store) CreateFriendHandoffSession(ctx context.Context, browserHash, tokenHash, userAgent, device string) (bool, error) {
+	now := time.Now().Unix()
+	result, err := s.db.ExecContext(ctx, `
+		INSERT INTO sessions (token_hash, user_id, via, user_agent, created_at, last_seen_at, device)
+		SELECT ?, browser.user_id, 'friend', ?, ?, ?, ?
+		FROM sessions browser JOIN users u ON u.id = browser.user_id
+		WHERE browser.token_hash = ? AND browser.via = 'friend' AND browser.device = ''
+		  AND browser.bound_profile_id IS NULL AND u.is_friend = 1`,
+		tokenHash, userAgent, now, now, device, browserHash)
+	if err != nil {
+		return false, err
+	}
+	changed, err := result.RowsAffected()
+	return changed == 1, err
+}
+
 // GetSession returns nil for an unknown token.
 func (s *Store) GetSession(ctx context.Context, tokenHash string) (*Session, error) {
 	var se Session

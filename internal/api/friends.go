@@ -50,7 +50,6 @@ func (s *Server) reinviteFriend(w http.ResponseWriter, r *http.Request) {
 type friendInviteDTO struct {
 	Name       string `json:"name"`
 	ServerName string `json:"server_name"`
-	AppAccept  bool   `json:"app_accept"`
 }
 
 // getInvite: GET /api/invites/{token} names the invited profile and its server (public).
@@ -65,24 +64,16 @@ func (s *Server) getInvite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, inviteUnavailable)
 		return
 	}
-	writeJSON(w, http.StatusOK, friendInviteDTO{Name: u.Name, ServerName: serverDisplayName(s.settings().ServerName), AppAccept: true})
+	writeJSON(w, http.StatusOK, friendInviteDTO{Name: u.Name, ServerName: serverDisplayName(s.settings().ServerName)})
 }
 
-// acceptInvite: POST /api/invites/{token} {"password","device"?} sets the friend's password and signs them in.
-// Browsers receive a session cookie. Native apps supplying a device name receive a bearer token.
+// acceptInvite: POST /api/invites/{token} {"password"} sets the friend's password and signs them in.
 func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
 	var body struct {
 		Password string `json:"password"`
-		Device   string `json:"device" api:"optional"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON body")
-		return
-	}
-	device := strings.TrimSpace(body.Device)
-	if device != "" && !auth.IsHTTPS(r) {
-		writeError(w, http.StatusBadRequest, "app invites require HTTPS")
 		return
 	}
 	key := "invite:" + clientIP(r)
@@ -120,8 +111,12 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.limiter.Succeed(key)
+	if _, err := s.startSession(w, r, u.ID, "friend"); err != nil {
+		s.fail(w, err)
+		return
+	}
 	s.log.Info("friend joined", "name", u.Name)
-	s.signIn(w, r, u.ID, "friend", device)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // friendLogin: POST /api/auth/friend {"name", "password"} signs a friend in.

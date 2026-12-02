@@ -143,6 +143,7 @@ type Server struct {
 	imports          importSessions
 	importSync       importSyncState
 	links            linkCodes
+	friendHandoffs   friendHandoffs
 	limiter          *auth.Limiter
 	setupMu          sync.Mutex
 	people           peopleIndex
@@ -211,9 +212,11 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/auth/link/{poll}", s.pollLink)
 	mux.HandleFunc("GET /api/invites/{token}", s.getInvite)
 	mux.HandleFunc("POST /api/invites/{token}", s.acceptInvite)
+	mux.HandleFunc("POST /api/auth/friend-handoff/claim", s.claimFriendHandoff)
 
 	// Every profile: watching.
 	user, admin := s.signedIn, s.adminOnly
+	mux.HandleFunc("POST /api/auth/friend-handoff", user(s.issueFriendHandoff))
 	mux.HandleFunc("POST /api/downloads", user(s.createDownload))
 	mux.HandleFunc("GET /api/downloads", user(s.listDownloads))
 	mux.HandleFunc("GET /api/downloads/{id}", user(s.getDownload))

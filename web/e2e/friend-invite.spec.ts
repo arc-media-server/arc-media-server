@@ -60,3 +60,53 @@ test('a friend joins from an Android phone browser and opens Home', async ({ pag
     await phone.close();
   }
 });
+
+test('the signed-in Android browser offers a package-targeted app link', async ({ page, browser }) => {
+  expect((await fetch('http://127.0.0.1:18200/reset', { method: 'POST' })).ok).toBeTruthy();
+  const origin = 'https://friend.arc.example';
+  const phone = await browser.newContext({ ...devices['Pixel 7'], storageState: { cookies: [], origins: [] } });
+  try {
+    const guest = await phone.newPage();
+    let prepared = 0;
+    await guest.route(origin + '/**', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/api/auth/status') {
+        return route.fulfill({ json: { signed_in: true, friend: true, profile: { id: 'friend', name: 'Jamie' } } });
+      }
+      if (url.pathname === '/api/auth/friend-handoff') {
+        expect(route.request().method()).toBe('POST');
+        prepared++;
+        return route.fulfill({ json: { code: 'A'.repeat(43), expires_in: 120 } });
+      }
+      if (url.pathname === '/api/invites/fixture') {
+        return route.fulfill({ json: { name: 'Jamie', server_name: 'Saturday Cinema' } });
+      }
+      return route.fulfill({ response: await page.request.get('http://127.0.0.1:18199' + url.pathname) });
+    });
+
+    await guest.goto(origin + '/invite/fixture');
+    await expect(guest.getByRole('button', { name: 'Accept invite' })).toBeVisible();
+    await expect(guest.getByRole('link', { name: 'Open in Arc' })).toHaveCount(0);
+    expect(prepared).toBe(0);
+
+    await guest.goto(origin + '/?welcome=friend');
+    await expect(guest.getByRole('link', { name: 'Watch here' })).toBeVisible();
+    const handoff = guest.getByRole('link', { name: 'Open in Arc' });
+    await expect(handoff).toBeVisible();
+    const intent = new URL((await handoff.getAttribute('href'))!);
+    expect(intent.protocol).toBe('intent:');
+    expect(intent.hostname).toBe('friend-handoff');
+    expect(intent.searchParams.get('server')).toBe(origin);
+    expect(intent.searchParams.get('code')).toBe('A'.repeat(43));
+    expect(intent.hash).toContain('scheme=arc;package=org.arcmediaserver.android;');
+    expect(intent.hash).toContain(encodeURIComponent(origin + '/?welcome=friend&app=unavailable'));
+    expect(prepared).toBe(1);
+
+    await guest.goto(origin + '/?welcome=friend&app=unavailable');
+    await expect(guest.getByText(/keep watching in this browser/)).toBeVisible();
+    await expect(guest.getByRole('link', { name: 'Watch here' })).toBeVisible();
+    expect(prepared).toBe(1);
+  } finally {
+    await phone.close();
+  }
+});

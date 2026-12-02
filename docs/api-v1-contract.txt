@@ -948,7 +948,6 @@ GET /imports/{id} 200 .source string
 GET /imports/{id} 200 .stage string
 GET /invites/{token}
 GET /invites/{token} 200
-GET /invites/{token} 200 .app_accept boolean
 GET /invites/{token} 200 .name string
 GET /invites/{token} 200 .server_name string
 GET /items
@@ -6686,6 +6685,13 @@ POST /auth/friend
 POST /auth/friend 200
 POST /auth/friend 200 .token string
 POST /auth/friend 204
+POST /auth/friend-handoff
+POST /auth/friend-handoff 200
+POST /auth/friend-handoff 200 .code string
+POST /auth/friend-handoff 200 .expires_in integer
+POST /auth/friend-handoff/claim
+POST /auth/friend-handoff/claim 200
+POST /auth/friend-handoff/claim 200 .token string
 POST /auth/link
 POST /auth/link 200
 POST /auth/link 200 .code string
@@ -7113,8 +7119,6 @@ POST /imports/{id}/server 200 .stage string
 POST /imports/{id}/sync
 POST /imports/{id}/sync 204
 POST /invites/{token}
-POST /invites/{token} 200
-POST /invites/{token} 200 .token string
 POST /invites/{token} 204
 POST /items/batch
 POST /items/batch 200
