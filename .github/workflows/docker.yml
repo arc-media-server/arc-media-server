@@ -1,17 +1,17 @@
-# Development images are published after building. The release workflow calls these jobs for
+# Development and linking pilot images are published after building. The release workflow calls these jobs for
 # verification and a candidate digest, then publishes only after the desktop packages pass too.
 name: Docker image
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, codex/shared-link-pilot]
     paths-ignore:
       - '**.md'
       - 'docs/api-v1-contract.txt'
   workflow_dispatch:
     inputs:
       full_verification:
-        description: Run the full verification suite before publishing the development commit image
+        description: Run the full verification suite before publishing the commit image
         type: boolean
         default: true
   workflow_call:
@@ -30,7 +30,7 @@ on:
 
 concurrency:
   group: arc-image-${{ github.ref }}-${{ github.event_name }}-${{ inputs.full_verification || false }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/codex/shared-link-pilot') }}
 
 permissions:
   contents: read
@@ -213,8 +213,15 @@ jobs:
         run: |
           test -n "$IMAGE"
           test -n "$DIGEST"
-          tags=(--tag "$IMAGE:develop-$REVISION")
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/develop ]]; then
-            tags+=(--tag "$IMAGE:develop")
-          fi
+          case "$GITHUB_REF" in
+            refs/heads/codex/shared-link-pilot)
+              tags=(--tag "$IMAGE:linking-pilot-$REVISION" --tag "$IMAGE:linking-pilot")
+              ;;
+            *)
+              tags=(--tag "$IMAGE:develop-$REVISION")
+              if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/develop ]]; then
+                tags+=(--tag "$IMAGE:develop")
+              fi
+              ;;
+          esac
           docker buildx imagetools create "${tags[@]}" "$IMAGE@$DIGEST"

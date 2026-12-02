@@ -27,6 +27,18 @@ tip of `main` and rerun the failed workflow to finish publication. The retry can
 or restore both channel tags from an already published version tag. Changing the version
 requires a new release PR. Pull requests open without automatic Actions jobs.
 
+## Shared TV linking pilot
+
+The `codex/shared-link-pilot` branch publishes a multi-architecture image at
+`ghcr.io/arc-media-server/arc-media-server:linking-pilot` and an immutable
+`:linking-pilot-<full commit SHA>` tag. Code pushes and manual **Docker image** runs on this
+branch publish only these pilot tags. The settings for the existing pilot still apply.
+Use separate test data for the pilot so its configuration and future migrations stay
+independent of the normal development instance.
+
+Configure Cloudflare staging builds to use the same branch. See
+[the staging Worker instructions](../tools/arc-link/README.md).
+
 ## Moving from development `:latest`
 
 Switch deployments intended for development testing to `:develop` once the first develop build

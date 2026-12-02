@@ -103,7 +103,7 @@ Worker and pilot files, binds the staging D1 database, and enables the pilot on 
 2. In **Workers & Pages**, connect the `arc-link-staging` Worker to the GitHub repository.
    Set **Path** to `tools/arc-link/staging` and leave the build command empty.
    In the Worker's **Settings → Build → Branch control**, set **Production branch** to
-   `develop`. If the creation wizard starts the first build from the default branch, change
+   `codex/shared-link-pilot`. If the creation wizard starts the first build from the default branch, change
    this setting before starting another build. Use this deploy command:
 
    ```sh
@@ -112,8 +112,8 @@ Worker and pilot files, binds the staging D1 database, and enables the pilot on 
 
 3. Disable preview builds for this staging Worker. If the dashboard requires a preview
    command, enter `npx --yes wrangler@4.50.0 versions upload`.
-4. Check that the new build shows the `develop` branch. A merge into that branch can trigger a
-   build. For a manual build, create a Deploy Hook for `develop` under **Settings → Build →
+4. Check that the new build shows the `codex/shared-link-pilot` branch. A merge into that branch can trigger a
+   build. For a manual build, create a Deploy Hook for `codex/shared-link-pilot` under **Settings → Build →
    Deploy Hooks** and send an HTTP POST to the hook URL. Keep that URL private.
 5. When the deployment succeeds, open `/pilot/` on its `workers.dev` address. Use the address
    without that path as the Arc staging server's `AMS_LINK_SERVICE_URL`.
