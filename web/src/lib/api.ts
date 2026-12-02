@@ -523,6 +523,8 @@ export interface Playback {
   extra?: string;
   device: string;
   address: string;
+  local?: boolean;
+  https?: boolean;
   method: PlaybackMethod;
   /** The conversion is far enough ahead and waits for the viewer. */
   throttled?: boolean;
