@@ -356,11 +356,29 @@ func (s *Store) UserByInvite(ctx context.Context, tokenHash string) (*User, erro
 	return &u, nil
 }
 
-// AcceptInvite sets a friend's password and uses up their invite link.
-func (s *Store) AcceptInvite(ctx context.Context, userID, passwordHash string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET password_hash = ?, invite_hash = '', invite_expires = 0 WHERE id = ?`,
-		passwordHash, userID)
-	return err
+// AcceptInvite consumes the still-current invite, sets the password and ends prior sessions.
+func (s *Store) AcceptInvite(ctx context.Context, userID, tokenHash, passwordHash string) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, invite_hash = '', invite_expires = 0
+		WHERE id = ? AND is_friend = 1 AND invite_hash = ? AND invite_expires > ?`,
+		passwordHash, userID, tokenHash, time.Now().Unix())
+	if err != nil {
+		return false, err
+	}
+	if changed, err := result.RowsAffected(); err != nil || changed == 0 {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, deleteUserSessionsSQL, userID, userID); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // FriendByName finds a friend by name (any case), or nil.
@@ -376,9 +394,11 @@ func (s *Store) FriendByName(ctx context.Context, name string) (*User, error) {
 	return &u, nil
 }
 
+const deleteUserSessionsSQL = `DELETE FROM sessions WHERE user_id = ? OR bound_profile_id = ?`
+
 // DeleteUserSessions signs a profile out everywhere.
 func (s *Store) DeleteUserSessions(ctx context.Context, userID string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? OR bound_profile_id = ?`, userID, userID)
+	_, err := s.db.ExecContext(ctx, deleteUserSessionsSQL, userID, userID)
 	return err
 }
 

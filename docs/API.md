@@ -234,7 +234,7 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/api/invites/{token}` | anyone | Says who an invite link is for (public). |
+| GET | `/api/invites/{token}` | anyone | Names the invited profile and its server (public). |
 | POST | `/api/invites/{token}` | anyone | {"password"} sets the friend's password and signs them in. |
 
 ### items

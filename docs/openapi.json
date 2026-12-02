@@ -1434,6 +1434,21 @@
         ],
         "type": "object"
       },
+      "FriendInvite": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "server_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "server_name"
+        ],
+        "type": "object"
+      },
       "Gaps": {
         "properties": {
           "have": {
@@ -17215,7 +17230,7 @@
     },
     "/invites/{token}": {
       "get": {
-        "description": "Says who an invite link is for (public).\n\nWho may call it: **anyone**.",
+        "description": "Names the invited profile and its server (public).\n\nWho may call it: **anyone**.",
         "operationId": "getInvite",
         "parameters": [
           {
@@ -17232,15 +17247,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "name": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "name"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/FriendInvite"
                 }
               }
             },
@@ -17316,7 +17323,7 @@
           }
         },
         "security": [],
-        "summary": "Says who an invite link is for",
+        "summary": "Names the invited profile and its server",
         "tags": [
           "Invites"
         ],

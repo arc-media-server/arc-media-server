@@ -949,6 +949,7 @@ GET /imports/{id} 200 .stage string
 GET /invites/{token}
 GET /invites/{token} 200
 GET /invites/{token} 200 .name string
+GET /invites/{token} 200 .server_name string
 GET /items
 GET /items 200
 GET /items 200 .items array
