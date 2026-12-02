@@ -15,6 +15,7 @@ import (
 
 // inviteLife is how long an invite link works.
 const inviteLife = 7 * 24 * time.Hour
+const inviteUnavailable = "this invite link has run out or been used; ask for a new one"
 
 // A public, non-credential hash at auth.Hash's default bcrypt cost. Compare even when a name
 // does not exist or an invite has no password yet. Its result can never authorize a profile.
@@ -46,18 +47,24 @@ func (s *Server) reinviteFriend(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"invite_token": token})
 }
 
-// getInvite: GET /api/invites/{token} says who an invite link is for (public).
+type friendInviteDTO struct {
+	Name       string `json:"name"`
+	ServerName string `json:"server_name"`
+}
+
+// getInvite: GET /api/invites/{token} names the invited profile and its server (public).
 func (s *Server) getInvite(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	u, err := s.store.UserByInvite(r.Context(), auth.HashToken(r.PathValue("token")))
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	if u == nil {
-		writeError(w, http.StatusNotFound, "this invite link has run out or been used; ask for a new one")
+		writeError(w, http.StatusNotFound, inviteUnavailable)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"name": u.Name})
+	writeJSON(w, http.StatusOK, friendInviteDTO{Name: u.Name, ServerName: serverDisplayName(s.settings().ServerName)})
 }
 
 // acceptInvite: POST /api/invites/{token} {"password"} sets the friend's password and signs them in.
@@ -75,13 +82,14 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	u, err := s.store.UserByInvite(ctx, auth.HashToken(r.PathValue("token")))
+	tokenHash := auth.HashToken(r.PathValue("token"))
+	u, err := s.store.UserByInvite(ctx, tokenHash)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	if u == nil {
-		writeError(w, http.StatusNotFound, "this invite link has run out or been used; ask for a new one")
+		writeError(w, http.StatusNotFound, inviteUnavailable)
 		return
 	}
 	if len(body.Password) < auth.MinPasswordLength {
@@ -93,13 +101,13 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if err := s.store.AcceptInvite(ctx, u.ID, hash); err != nil {
+	accepted, err := s.store.AcceptInvite(ctx, u.ID, tokenHash, hash)
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	// A new password signs them out everywhere else.
-	if err := s.store.DeleteUserSessions(ctx, u.ID); err != nil {
-		s.fail(w, err)
+	if !accepted {
+		writeError(w, http.StatusNotFound, inviteUnavailable)
 		return
 	}
 	s.limiter.Succeed(key)

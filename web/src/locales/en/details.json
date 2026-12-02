@@ -31,9 +31,7 @@
   },
   "editSeasons": {
     "allSeasons": "All seasons",
-    "pick": "Pick a season to change its name or summary in the {{order}} order you’re viewing.",
-    "pickAired": "Pick a season to change its name, summary or poster. Names and summaries change in the {{order}} order you’re viewing; posters show on home rows set to season posters.",
-    "airedPosters": "Season posters (aired seasons)",
+    "pick": "Pick a season to change its name, summary or poster in the {{order}} order you’re viewing. Posters show on home rows set to season posters and in Recently Added.",
     "locked": "Anything you change is locked, so refreshes won’t undo it.",
     "name": "Name",
     "summary": "Summary",

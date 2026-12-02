@@ -45,6 +45,8 @@ type playback struct {
 	extraID    string
 	device     string
 	address    string
+	local      bool
+	https      bool
 	positionMS int64
 	durationMS int64
 	paused     bool
@@ -127,6 +129,8 @@ func (n *nowPlaying) touch(r *http.Request, itemID, extraID string) *playback {
 	}
 	// An app is named as it signed in (Settings > Devices); a browser by its User-Agent.
 	p.device, p.address, p.updated = cmp.Or(currentDevice(r), deviceName(r.UserAgent())), clientIP(r), now
+	p.local = auth.IsLocal(r)
+	p.https = auth.IsHTTPS(r)
 	return p
 }
 
@@ -337,6 +341,8 @@ type playbackDTO struct {
 	Extra   string     `json:"extra,omitempty"` // the trailer or extra being played, by title
 	Device  string     `json:"device"`
 	Address string     `json:"address"`
+	Local   bool       `json:"local"`  // Arc classifies the playback request as local.
+	HTTPS   bool       `json:"https"`  // TLS directly or HTTPS reported by a trusted proxy.
 	Method  string     `json:"method"` // direct, remux or transcode
 	// The conversion is far enough ahead of the viewer and waits for them (as Plex's "throttled").
 	Throttled bool `json:"throttled,omitempty"`
@@ -364,6 +370,7 @@ func (s *Server) listPlaying(w http.ResponseWriter, r *http.Request) {
 			user = *u
 		}
 		d := playbackDTO{ID: p.id, Profile: toProfile(user), Device: p.device, Address: p.address,
+			Local: p.local, HTTPS: p.https,
 			Method: cmp.Or(p.method, "direct"), PositionMS: p.positionMS, DurationMS: p.durationMS, StartedAt: p.started.Unix()}
 		if s.watchTogether != nil && p.extraID == "" {
 			session, _, _ := strings.Cut(p.key, "|")

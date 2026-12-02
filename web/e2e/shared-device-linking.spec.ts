@@ -108,7 +108,8 @@ test('friend accepts an invite in the browser and links a TV to their own profil
   const tv = await television();
   await page.goto(`/invite/${invite_token}`);
   await page.locator('input[name=password]').fill(password);
-  await page.getByRole('button', { name: 'Link a TV', exact: true }).click();
+  await page.getByRole('button', { name: 'Accept invite', exact: true }).click();
+  await page.getByRole('link', { name: 'Link a TV', exact: true }).click();
   await expect(page).toHaveURL(/\/link$/);
   await startApproval(page);
   await expect(page.getByText('This TV can use only your profile, A friend.')).toBeVisible();

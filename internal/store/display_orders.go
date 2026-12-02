@@ -4,8 +4,9 @@ import "context"
 
 // SeriesDisplayOrder is the selected order and its browse/playback traversal.
 type SeriesDisplayOrder struct {
-	Source  string
-	Entries []OrderingEntry
+	OrderingID int64
+	Source     string
+	Entries    []OrderingEntry
 }
 
 // SeriesDisplayOrders resolves the same choices as DisplayOrdering and DisplayEntries for a
@@ -18,7 +19,7 @@ func (s *Store) SeriesDisplayOrders(ctx context.Context, seriesIDs []string) (ma
 			args[i] = id
 		}
 		rows, err := s.db.QueryContext(ctx, `
-			SELECT sr.id, o.source, e.episode_id, e.season_number, e.episode_number, e.locked,
+			SELECT sr.id, o.id, o.source, e.episode_id, e.season_number, e.episode_number, e.locked,
 				COALESCE(p.before_episode_id, '')
 			FROM items sr JOIN libraries l ON l.id = sr.library_id
 			LEFT JOIN series_display d ON d.series_id = sr.id AND d.user_id = ''
@@ -37,13 +38,14 @@ func (s *Store) SeriesDisplayOrders(ctx context.Context, seriesIDs []string) (ma
 		placements := map[string]map[string]string{}
 		for rows.Next() {
 			var id, source, before string
+			var oid int64
 			var entry OrderingEntry
-			if err := rows.Scan(&id, &source, &entry.EpisodeID, &entry.Season, &entry.Episode, &entry.Locked, &before); err != nil {
+			if err := rows.Scan(&id, &oid, &source, &entry.EpisodeID, &entry.Season, &entry.Episode, &entry.Locked, &before); err != nil {
 				rows.Close()
 				return nil, err
 			}
 			order := orders[id]
-			order.Source = source
+			order.OrderingID, order.Source = oid, source
 			order.Entries = append(order.Entries, entry)
 			orders[id] = order
 			if before != "" {

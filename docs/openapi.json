@@ -1434,6 +1434,36 @@
         ],
         "type": "object"
       },
+      "FriendHandoff": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "expires_in"
+        ],
+        "type": "object"
+      },
+      "FriendInvite": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "server_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "server_name"
+        ],
+        "type": "object"
+      },
       "Gaps": {
         "properties": {
           "have": {
@@ -3849,11 +3879,17 @@
           "extra": {
             "type": "string"
           },
+          "https": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
           "item": {
             "$ref": "#/components/schemas/Item"
+          },
+          "local": {
+            "type": "boolean"
           },
           "method": {
             "type": "string"
@@ -3887,8 +3923,10 @@
           "address",
           "device",
           "duration_ms",
+          "https",
           "id",
           "item",
+          "local",
           "method",
           "position_ms",
           "profile",
@@ -6476,6 +6514,273 @@
         },
         "security": [],
         "summary": "Signs a friend in",
+        "tags": [
+          "Auth"
+        ],
+        "x-arc-access": "anyone"
+      }
+    },
+    "/auth/friend-handoff": {
+      "post": {
+        "description": "Prepares an Android handoff for the current friend’s HTTPS browser session.\n\nWho may call it: **profile**.",
+        "operationId": "issueFriendHandoff",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FriendHandoff"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request isn't valid",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Sign in (or choose a profile) first",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not allowed for this profile",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Too large",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Too many attempts; wait a moment",
+            "headers": {
+              "Retry-After": {
+                "description": "When supplied, wait this many seconds before retrying; SSE stream limits use 5 seconds.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Prepares an Android handoff for the current friend’s HTTPS browser session",
+        "tags": [
+          "Auth"
+        ],
+        "x-arc-access": "profile"
+      }
+    },
+    "/auth/friend-handoff/claim": {
+      "post": {
+        "description": "Exchanges the one-use code for a device token on the same server. The browser session must still be valid.\n\nWho may call it: **anyone**.",
+        "operationId": "claimFriendHandoff",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "device": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "device"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "token"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request isn't valid",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not found",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Something went wrong on the server",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not available right now",
+            "headers": {
+              "Retry-After": {
+                "description": "When supplied, wait this many seconds before retrying; SSE stream limits use 5 seconds.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "summary": "Exchanges the one-use code for a device token on the same server",
         "tags": [
           "Auth"
         ],
@@ -17962,7 +18267,7 @@
     },
     "/invites/{token}": {
       "get": {
-        "description": "Says who an invite link is for (public).\n\nWho may call it: **anyone**.",
+        "description": "Names the invited profile and its server (public).\n\nWho may call it: **anyone**.",
         "operationId": "getInvite",
         "parameters": [
           {
@@ -17979,15 +18284,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "name": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "name"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/FriendInvite"
                 }
               }
             },
@@ -18063,7 +18360,7 @@
           }
         },
         "security": [],
-        "summary": "Says who an invite link is for",
+        "summary": "Names the invited profile and its server",
         "tags": [
           "Invites"
         ],
@@ -37851,7 +38148,7 @@
     },
     "/series/{id}/season-art": {
       "get": {
-        "description": "Lists a show's seasons (in aired order, which season posters belong to) with the poster each uses.\n\nWho may call it: **admin**.",
+        "description": "Lists the seasons of the episode order a show is shown in (or ?ordering=<id>) with the poster each uses.\n\nWho may call it: **admin**.",
         "operationId": "seasonArtList",
         "parameters": [
           {
@@ -37860,6 +38157,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Ordering ID; zero/omitted uses the current display ordering. Must belong to the requested series.",
+            "in": "query",
+            "name": "ordering",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -37991,7 +38299,7 @@
             }
           }
         },
-        "summary": "Lists a show's seasons",
+        "summary": "Lists the seasons of the episode order a show is shown in",
         "tags": [
           "Series"
         ],
@@ -38375,7 +38683,7 @@
     },
     "/series/{id}/seasons/{n}/artwork": {
       "get": {
-        "description": "Lists the posters TMDB has for a season.\n\nWho may call it: **admin**.",
+        "description": "Lists the posters TMDB has for a season. For a season of an order that isn't aired, they're the posters of the aired seasons its episodes come from, most episodes first. It takes ?ordering=, as the other season artwork endpoints do.\n\nWho may call it: **admin**.",
         "operationId": "seasonArtwork",
         "parameters": [
           {
@@ -38392,6 +38700,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Ordering ID; zero/omitted uses the current display ordering. Must belong to the requested series.",
+            "in": "query",
+            "name": "ordering",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -38565,6 +38884,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Ordering ID; zero/omitted uses the current display ordering. Must belong to the requested series.",
+            "in": "query",
+            "name": "ordering",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -38770,7 +39100,7 @@
         "x-arc-access": "admin"
       },
       "put": {
-        "description": "{\"path\": \"/abc.jpg\"} uses a TMDB poster for a season; a null path goes back to automatic.\n\nWho may call it: **admin**.",
+        "description": "{\"path\": \"/abc.jpg\"} uses a TMDB poster for a season of an episode order; a null path goes back to automatic.\n\nWho may call it: **admin**.",
         "operationId": "chooseSeasonArtwork",
         "parameters": [
           {
@@ -38787,6 +39117,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Ordering ID; zero/omitted uses the current display ordering. Must belong to the requested series.",
+            "in": "query",
+            "name": "ordering",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -38953,7 +39294,7 @@
             }
           }
         },
-        "summary": "Uses a TMDB poster for a season; a null path goes back to automatic",
+        "summary": "Uses a TMDB poster for a season of an episode order; a null path goes back to automatic",
         "tags": [
           "Series"
         ],
@@ -38962,7 +39303,7 @@
     },
     "/series/{id}/seasons/{n}/image": {
       "get": {
-        "description": "Is a season's poster: the file in the show's folder if there is one, otherwise the provider's.\n\nWho may call it: **profile**.",
+        "description": "Is an aired season's automatic poster: the file in the show's folder if there is one, otherwise the provider's. With ?ordering= it's the poster chosen for a season of that episode order.\n\nWho may call it: **profile**.",
         "operationId": "seasonImage",
         "parameters": [
           {
@@ -38989,6 +39330,17 @@
             "schema": {
               "format": "int64",
               "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Ordering ID; zero/omitted uses the current display ordering. Must belong to the requested series.",
+            "in": "query",
+            "name": "ordering",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
               "type": "integer"
             }
           },
@@ -39279,7 +39631,7 @@
             }
           }
         },
-        "summary": "A season's poster: the file in the show's folder if there is one, otherwise the provider's",
+        "summary": "An aired season's automatic poster: the file in the show's folder if there is one, otherwise the provider's",
         "tags": [
           "Series"
         ],

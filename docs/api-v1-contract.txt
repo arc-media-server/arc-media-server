@@ -949,6 +949,7 @@ GET /imports/{id} 200 .stage string
 GET /invites/{token}
 GET /invites/{token} 200
 GET /invites/{token} 200 .name string
+GET /invites/{token} 200 .server_name string
 GET /items
 GET /items 200
 GET /items 200 .items array
@@ -3949,6 +3950,7 @@ GET /playing 200 [].converted_ms integer
 GET /playing 200 [].device string
 GET /playing 200 [].duration_ms integer
 GET /playing 200 [].extra string
+GET /playing 200 [].https boolean
 GET /playing 200 [].id string
 GET /playing 200 [].item object
 GET /playing 200 [].item.added_at integer
@@ -4069,6 +4071,7 @@ GET /playing 200 [].item.user_data.position_ms integer
 GET /playing 200 [].item.user_data.rating integer
 GET /playing 200 [].item.user_data.watchlisted boolean
 GET /playing 200 [].item.year integer
+GET /playing 200 [].local boolean
 GET /playing 200 [].method string
 GET /playing 200 [].position_ms integer
 GET /playing 200 [].profile object
@@ -6682,6 +6685,13 @@ POST /auth/friend
 POST /auth/friend 200
 POST /auth/friend 200 .token string
 POST /auth/friend 204
+POST /auth/friend-handoff
+POST /auth/friend-handoff 200
+POST /auth/friend-handoff 200 .code string
+POST /auth/friend-handoff 200 .expires_in integer
+POST /auth/friend-handoff/claim
+POST /auth/friend-handoff/claim 200
+POST /auth/friend-handoff/claim 200 .token string
 POST /auth/link
 POST /auth/link 200
 POST /auth/link 200 .code string

@@ -1057,6 +1057,38 @@ test('poster-only saves skip unchanged metadata and show artwork progress', asyn
   expect(saved.locked_fields).toContain('poster');
 });
 
+test('season posters belong to the episode order the show is shown in', async ({ page }, info) => {
+  const { item } = await seed(page, true);
+  const { orderings } = await (await page.request.get(`/api/series/${item.id}/orderings`)).json();
+  const story = orderings.find((o: { name: string }) => o.name === 'Story Order');
+  const aired = orderings.find((o: { source: string }) => o.source === 'tmdb_aired');
+  expect((await page.request.put(`/api/series/${item.id}/display-ordering`, { data: { ordering_id: story.id } })).ok()).toBe(true);
+  await page.goto('/series/' + item.id);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Edit…', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit', exact: true });
+  await dialog.getByRole('tab', { name: 'Seasons', exact: true }).click();
+  await expect(dialog.getByText(/Pick a season to change its name, summary or poster in the Story Order order/)).toBeVisible();
+  await expect(dialog.getByText('Season posters (aired seasons)', { exact: true })).toHaveCount(0);
+  await dialog.getByRole('button', { name: /Story Season/ }).click();
+  await expect(dialog.getByRole('heading', { name: 'Poster', exact: true })).toBeVisible();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=', 'base64');
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'story.png', mimeType: 'image/png', buffer: png });
+  await expect(dialog.getByText('Your poster will be uploaded when you save.', { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('story-season-poster.png') });
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  // The show's page and the season list use the poster chosen for this order's season…
+  const view = await (await page.request.get(`/api/series/${item.id}/seasons`)).json();
+  expect(view.seasons[0].poster).toContain(`ordering=${story.id}`);
+  const art = await (await page.request.get(`/api/series/${item.id}/season-art`)).json();
+  expect(art.seasons).toEqual([expect.objectContaining({ season_number: view.seasons[0].season_number, chosen: true })]);
+  expect((await page.request.get(view.seasons[0].poster)).ok()).toBe(true);
+  // …and the aired order keeps its own.
+  const airedArt = await (await page.request.get(`/api/series/${item.id}/season-art?ordering=${aired.id}`)).json();
+  expect(airedArt.seasons.some((s: { chosen: boolean }) => s.chosen)).toBe(false);
+});
+
 test.beforeEach(async ({ page }) => {
   const r = await fetch('http://127.0.0.1:18200/reset', { method: 'POST' });
   if (!r.ok) throw new Error(await r.text());
@@ -1351,11 +1383,12 @@ test('poster menu: Watchlist changes show straight away and a slow action still 
 });
 
 
-test('Dashboard distinguishes direct play, direct stream and transcoding', async ({ page }) => {
+test('Dashboard shows playback methods and connection details', async ({ page }) => {
   const { item } = await seed(page);
   await page.route('**/api/playing', r => r.fulfill({ json: ['direct', 'remux', 'transcode'].map((method, i) => ({
     id: 'playing-' + i, item, profile: { id: 'admin', name: 'Admin', color: '#888' }, method, state: 'playing', device: 'Fixture', address: '127.0.0.1', started_at: 1,
     position_ms: 60_000, duration_ms: 120000, throttled: method === 'transcode',
+    local: i === 2 ? undefined : i === 0, https: i === 2 ? undefined : i === 1,
     converted_ms: method === 'direct' ? undefined : 90_000,
     stream: method === 'direct'
       ? { video: 'HEVC 4K Dolby Vision', audio: 'Dolby Digital Plus 5.1' }
@@ -1367,6 +1400,9 @@ test('Dashboard distinguishes direct play, direct stream and transcoding', async
   await expect(page.getByText('Direct Play', { exact: true })).toBeVisible();
   await expect(page.getByText('Direct Stream', { exact: true })).toBeVisible();
   await expect(page.getByText('Transcoding (throttled)', { exact: true })).toBeVisible();
+  await expect(page.getByText('Local · HTTP', { exact: true })).toBeVisible();
+  await expect(page.getByText('Remote · HTTPS', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^(Local|Remote) · HTTPS?$/)).toHaveCount(2);
   // Stream details: what's sent as it is, what's converted to what, why, by what, how far ahead.
   await expect(page.getByText('HEVC 4K Dolby Vision (as it is)', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Dolby TrueHD 7.1 → Dolby Digital Plus 5.1', { exact: true })).toBeVisible();

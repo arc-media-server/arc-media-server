@@ -523,6 +523,8 @@ export interface Playback {
   extra?: string;
   device: string;
   address: string;
+  local?: boolean;
+  https?: boolean;
   method: PlaybackMethod;
   /** The conversion is far enough ahead and waits for the viewer. */
   throttled?: boolean;
@@ -1213,8 +1215,9 @@ export const api = {
     request<Profile>('POST', '/api/auth/setup', body),
   login: (password: string) => request<void>('POST', '/api/auth/login', { password }),
   friendLogin: (name: string, password: string) => request<void>('POST', '/api/auth/friend', { name, password }),
-  invite: (token: string) => request<{ name: string }>('GET', `/api/invites/${encodeURIComponent(token)}`),
+  invite: (token: string) => request<{ name: string; server_name?: string }>('GET', `/api/invites/${encodeURIComponent(token)}`),
   acceptInvite: (token: string, password: string) => request<void>('POST', `/api/invites/${encodeURIComponent(token)}`, { password }),
+  prepareFriendHandoff: () => request<{ code: string; expires_in: number }>('POST', '/api/auth/friend-handoff'),
   reinvite: (id: string) => request<{ invite_token: string }>('POST', `/api/profiles/${id}/invite`),
   chooseProfile: (id: string, secret: { pin?: string; password?: string } = {}) =>
     request<Profile>('POST', '/api/auth/profile', { id, ...secret }),
@@ -1414,13 +1417,14 @@ export const api = {
   artwork: (id: string) => request<ArtworkChoices>('GET', `/api/items/${id}/artwork`),
   editSeason: (seriesId: string, season: number, orderingId: number | undefined, edit: { name?: string; overview?: string; locked_fields?: string[] }) =>
     request<void>('PATCH', `/api/series/${seriesId}/seasons/${season}${orderingId ? `?ordering=${orderingId}` : ''}`, edit),
-  seasonArt: (seriesId: string) => request<{ seasons: SeasonArt[] }>('GET', `/api/series/${seriesId}/season-art`),
-  seasonArtwork: (seriesId: string, season: number) =>
-    request<{ posters: ArtworkImage[] }>('GET', `/api/series/${seriesId}/seasons/${season}/artwork`),
-  chooseSeasonArtwork: (seriesId: string, season: number, path: string | null) =>
-    request<{ seasons: SeasonArt[] }>('PUT', `/api/series/${seriesId}/seasons/${season}/artwork`, { path }),
-  uploadSeasonArtwork: async (seriesId: string, season: number, file: File) => {
-    const res = await fetch(`/api/series/${seriesId}/seasons/${season}/artwork`, { method: 'POST', body: file });
+  seasonArt: (seriesId: string, orderingId?: number) =>
+    request<{ seasons: SeasonArt[] }>('GET', `/api/series/${seriesId}/season-art${query({ ordering: orderingId })}`),
+  seasonArtwork: (seriesId: string, season: number, orderingId?: number) =>
+    request<{ posters: ArtworkImage[] }>('GET', `/api/series/${seriesId}/seasons/${season}/artwork${query({ ordering: orderingId })}`),
+  chooseSeasonArtwork: (seriesId: string, season: number, path: string | null, orderingId?: number) =>
+    request<{ seasons: SeasonArt[] }>('PUT', `/api/series/${seriesId}/seasons/${season}/artwork${query({ ordering: orderingId })}`, { path }),
+  uploadSeasonArtwork: async (seriesId: string, season: number, file: File, orderingId?: number) => {
+    const res = await fetch(`/api/series/${seriesId}/seasons/${season}/artwork${query({ ordering: orderingId })}`, { method: 'POST', body: file });
     if (!res.ok) throw new ApiError((await res.json().catch(() => ({}))).error ?? res.statusText, res.status);
     return (await res.json()) as { seasons: SeasonArt[] };
   },

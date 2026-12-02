@@ -52,7 +52,7 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 
 ## Endpoints
 
-239 endpoints, grouped by the first part of their path. **Who** is who may call it: `anyone`, any signed-in `profile`, or the `admin` profile.
+241 endpoints, grouped by the first part of their path. **Who** is who may call it: `anyone`, any signed-in `profile`, or the `admin` profile.
 
 ### activity
 
@@ -76,6 +76,8 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 | GET | `/api/auth/link/{poll}` | anyone | Answers 202 while the code waits, then once with {"token"} after it's approved; 404 when it has run out. |
 | POST | `/api/auth/link/shared/challenge` | anyone | Returns a challenge for a live offer. |
 | POST | `/api/auth/link/shared/claim` | anyone |  |
+| POST | `/api/auth/friend-handoff/claim` | anyone | Exchanges the one-use code for a device token on the same server. The browser session must still be valid. |
+| POST | `/api/auth/friend-handoff` | profile | Prepares an Android handoff for the current friend’s HTTPS browser session. |
 | POST | `/api/auth/link/approve` | profile | {"code"} signs the TV showing the code in, as this household (it then picks a profile) or, for a friend, as them. The household needs the password to have been used here (or the admin profile), so someone at home without it can't give a device a sign-in that works away from home. |
 | POST | `/api/auth/link/approve-profile` | admin | {"code","profile_id"} links a device to one non-admin household profile. The TV unlocks it with the PIN if set. |
 | POST | `/api/auth/link/shared/lookup` | profile | {"code"} finds a pending shared TV code. |
@@ -238,7 +240,7 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/api/invites/{token}` | anyone | Says who an invite link is for (public). |
+| GET | `/api/invites/{token}` | anyone | Names the invited profile and its server (public). |
 | POST | `/api/invites/{token}` | anyone | {"password"} sets the friend's password and signs them in. |
 
 ### items
@@ -454,7 +456,7 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | GET | `/api/series/{id}/seasons` | profile | ?ordering=<id>&missing=1 Arranges the series' episodes by an ordering (the display ordering by default). Episodes you have that the ordering doesn't place are returned in "unplaced" rather than hidden. |
-| GET | `/api/series/{id}/seasons/{n}/image` | profile | Is a season's poster: the file in the show's folder if there is one, otherwise the provider's. |
+| GET | `/api/series/{id}/seasons/{n}/image` | profile | Is an aired season's automatic poster: the file in the show's folder if there is one, otherwise the provider's. With ?ordering= it's the poster chosen for a season of that episode order. |
 | GET | `/api/series/{id}/orderings` | profile | Available orderings and the one in use. |
 | PUT | `/api/series/{id}/display-ordering` | admin | {"ordering_id": 12} (null goes back to the file order) sets the order a series is shown in, for everyone. Choosing an ordering from the other provider triggers a thorough episode mapping first. |
 | PATCH | `/api/series/{id}/specials` | admin | {"inline_specials": true\|false\|null} (null is Off) places specials between regular episodes, for everyone. This changes display/playback traversal only; manual/custom placements and original numbering remain authoritative. |
@@ -463,10 +465,10 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 | PUT | `/api/series/{id}/orderings/{oid}/entries/{eid}` | admin | {"season_number": 1, "episode_number": 5} Manually positions an episode. Manual positions survive metadata refreshes. |
 | DELETE | `/api/series/{id}/orderings/{oid}/entries/{eid}` | admin | Removes a manual position; provider orderings restore their own on the next refresh. |
 | POST | `/api/series/{id}/refresh` | admin | ?deep=1 re-fetches metadata and orderings now. The response identifies which seasons in the display order contain refreshed episodes. |
-| GET | `/api/series/{id}/season-art` | admin | Lists a show's seasons (in aired order, which season posters belong to) with the poster each uses. |
+| GET | `/api/series/{id}/season-art` | admin | Lists the seasons of the episode order a show is shown in (or ?ordering=<id>) with the poster each uses. |
 | PATCH | `/api/series/{id}/seasons/{n}` | admin | ?ordering=<id> {"name", "overview", "locked_fields"} changes a season's name and summary in an episode order (the show's display order by default). Fields sent are locked so refreshes keep them; "locked_fields" replaces the locked set. |
-| GET | `/api/series/{id}/seasons/{n}/artwork` | admin | Lists the posters TMDB has for a season. |
-| PUT | `/api/series/{id}/seasons/{n}/artwork` | admin | {"path": "/abc.jpg"} uses a TMDB poster for a season; a null path goes back to automatic. |
+| GET | `/api/series/{id}/seasons/{n}/artwork` | admin | Lists the posters TMDB has for a season. For a season of an order that isn't aired, they're the posters of the aired seasons its episodes come from, most episodes first. It takes ?ordering=, as the other season artwork endpoints do. |
+| PUT | `/api/series/{id}/seasons/{n}/artwork` | admin | {"path": "/abc.jpg"} uses a TMDB poster for a season of an episode order; a null path goes back to automatic. |
 | POST | `/api/series/{id}/seasons/{n}/artwork` | admin | With an image as the body uses it as the season's poster. |
 
 ### settings

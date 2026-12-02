@@ -194,7 +194,7 @@ function EditForm({ item, onDone }: { item: Item; onDone: () => void }) {
       }
       for (const [season, change] of Object.entries(seasonArt)) {
         setSaving({ season });
-        await applySeasonArtwork(item.id, Number(season), change);
+        await applySeasonArtwork(item.id, Number(season), change, seasonView.data?.ordering?.id);
       }
       // Fields just unlocked should go back to the online value straight away.
       if (initialItem.locked_fields.some((f) => !locked.has(f))) {

@@ -282,12 +282,12 @@ func (s *Server) seasons(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
-		var posters map[int]store.SeasonArt
-		if ordering.Source == "tmdb_aired" || ordering.Source == "tvdb_aired" {
-			if posters, err = s.store.SeasonPosters(ctx, series.ID); err != nil {
-				s.fail(w, err)
-				return
-			}
+		posters, err := s.seasonPosters(ctx, series, ordering)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if airedOrder(ordering.Source) {
 			// The two aired orders number seasons alike, so a season without a summary of its own
 			// (TheTVDB's have none) uses the other's.
 			if other, err := s.otherAiredSeasons(ctx, series.ID, ordering.Source); err == nil {
@@ -319,7 +319,7 @@ func (s *Server) seasons(w http.ResponseWriter, r *http.Request) {
 				season := e.GroupSeason
 				name := seasonDisplayName(season, d, useNames)
 				sd = &seasonDTO{SeasonNumber: season, Name: name, Overview: d.Overview, LockedFields: d.LockedFields,
-					Poster: seasonPosterURL(series.ID, season, posters[season])}
+					Poster: posters[season].URL}
 				if d.Name != name {
 					sd.MetadataName = d.Name
 				}

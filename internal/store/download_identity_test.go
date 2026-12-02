@@ -37,6 +37,8 @@ func TestDownloadIdentityUpgradeAndOldBackupInvalidateUnboundRecords(t *testing.
 		t.Fatal(err)
 	}
 	for _, q := range []string{
+		`DROP TABLE ordering_season_art`,
+		`ALTER TABLE season_art ADD COLUMN chosen_path TEXT NOT NULL DEFAULT ''`,
 		`DROP INDEX sessions_bound_profile`,
 		`ALTER TABLE sessions DROP COLUMN bound_profile_id`,
 		`DROP INDEX items_episode_refresh_retry`,
