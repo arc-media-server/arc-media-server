@@ -20,6 +20,9 @@ export function AcceptInvite({ token }: { token: string }) {
   const error = accept.error ?? invite.error;
   const unavailable = error instanceof ApiError && error.status === 404;
   const canAccept = !!invite.data && password.length >= 8 && !accept.isPending;
+  const appLink = invite.data?.app_accept && window.location.protocol === 'https:' && /Android/i.test(navigator.userAgent)
+    ? `https://app.arcmediaserver.org/invite#${encodeURIComponent(window.location.origin + '/invite/' + token)}`
+    : null;
 
   return (
     <AuthScreen>
@@ -45,6 +48,11 @@ export function AcceptInvite({ token }: { token: string }) {
               {t('auth:invite.server', { server: invite.data.server_name || t('common:productName') })}
             </p>
             <p className="mt-1 break-all text-xs text-subtle">{window.location.host}</p>
+            {appLink && (
+              <a href={appLink} referrerPolicy="no-referrer" className={buttonVariants({ size: 'lg', className: 'mt-4 w-full' })}>
+                {t('auth:invite.openInArc')}
+              </a>
+            )}
             <p id="friend-password-hint" className="mt-4 text-sm text-muted">{t('auth:invite.choosePassword')}</p>
             <form
               className="mt-4 space-y-4"

@@ -235,7 +235,7 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | GET | `/api/invites/{token}` | anyone | Names the invited profile and its server (public). |
-| POST | `/api/invites/{token}` | anyone | {"password"} sets the friend's password and signs them in. |
+| POST | `/api/invites/{token}` | anyone | {"password","device"?} sets the friend's password and signs them in. Browsers receive a session cookie. Native apps supplying a device name receive a bearer token. |
 
 ### items
 

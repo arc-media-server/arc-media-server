@@ -948,6 +948,7 @@ GET /imports/{id} 200 .source string
 GET /imports/{id} 200 .stage string
 GET /invites/{token}
 GET /invites/{token} 200
+GET /invites/{token} 200 .app_accept boolean
 GET /invites/{token} 200 .name string
 GET /invites/{token} 200 .server_name string
 GET /items
@@ -7112,6 +7113,8 @@ POST /imports/{id}/server 200 .stage string
 POST /imports/{id}/sync
 POST /imports/{id}/sync 204
 POST /invites/{token}
+POST /invites/{token} 200
+POST /invites/{token} 200 .token string
 POST /invites/{token} 204
 POST /items/batch
 POST /items/batch 200

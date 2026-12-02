@@ -1436,6 +1436,9 @@
       },
       "FriendInvite": {
         "properties": {
+          "app_accept": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -1444,6 +1447,7 @@
           }
         },
         "required": [
+          "app_accept",
           "name",
           "server_name"
         ],
@@ -17330,7 +17334,7 @@
         "x-arc-access": "anyone"
       },
       "post": {
-        "description": "{\"password\"} sets the friend's password and signs them in.\n\nWho may call it: **anyone**.",
+        "description": "{\"password\",\"device\"?} sets the friend's password and signs them in. Browsers receive a session cookie. Native apps supplying a device name receive a bearer token.\n\nWho may call it: **anyone**.",
         "operationId": "acceptInvite",
         "parameters": [
           {
@@ -17347,6 +17351,9 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "device": {
+                    "type": "string"
+                  },
                   "password": {
                     "type": "string"
                   }
@@ -17361,6 +17368,32 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "token"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Server-issued decimal correlation ID; process-local, matches JSON error request_id and diagnostic logs. Not an authentication token.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "204": {
             "description": "Done; no content",
             "headers": {
