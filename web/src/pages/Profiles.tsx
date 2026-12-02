@@ -1,6 +1,7 @@
 import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Link2, Loader2, Lock, Pencil, Plus, SlidersHorizontal, Trash2, UserPlus } from 'lucide-react';
 import { api, type Profile, type ProfileColor } from '@/lib/api';
@@ -16,16 +17,18 @@ import { useLibraries } from '@/components/Sidebar';
 import { ChipInput } from '@/components/ChipInput';
 import { EditOtherHomeDialog, type HomeTarget } from '@/components/EditHome';
 
+type FriendInvite = Pick<Profile, 'name' | 'library_ids'> & { token: string };
+
 export function ProfilesPage() {
   const { t } = useTranslation('administration');
   const qc = useQueryClient();
   const profiles = useQuery({ queryKey: ['profiles'], queryFn: api.profiles });
   const [editing, setEditing] = useState<Profile | 'new' | 'friend' | null>(null);
   // A friend's invite link to show.
-  const [link, setLink] = useState<{ name: string; token: string } | null>(null);
+  const [link, setLink] = useState<FriendInvite | null>(null);
   const reinvite = useMutation({
     mutationFn: (p: Profile) => api.reinvite(p.id),
-    onSuccess: (r, p) => setLink({ name: p.name, token: r.invite_token }),
+    onSuccess: (r, p) => setLink({ name: p.name, library_ids: p.library_ids, token: r.invite_token }),
   });
   const [removing, setRemoving] = useState<Profile | null>(null);
   const [home, setHome] = useState<HomeTarget | null>(null);
@@ -127,7 +130,7 @@ export function ProfilesPage() {
         </div>
       </div>
 
-      <InviteLinkDialog link={link} onOpenChange={(o) => !o && setLink(null)} />
+      {link && <InviteLinkDialog link={link} onClose={() => setLink(null)} />}
       <EditOtherHomeDialog target={home} open={!!home} onOpenChange={(o) => !o && setHome(null)} />
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         {editing && (
@@ -136,7 +139,7 @@ export function ProfilesPage() {
             friend={editing === 'friend' || (typeof editing === 'object' && !!editing.is_friend)}
             onDone={(p) => {
               setEditing(null);
-              if (p?.invite_token) setLink({ name: p.name, token: p.invite_token });
+              if (p?.invite_token) setLink({ name: p.name, library_ids: p.library_ids, token: p.invite_token });
             }}
           />
         )}
@@ -157,55 +160,108 @@ export function ProfilesPage() {
   );
 }
 
+function parseInviteOrigin(value?: string) {
+  if (!value) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'http:' || url.protocol === 'https:') return url;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Recognize addresses that a friend on the public internet cannot route to directly. */
+function isPrivateInviteHost(hostname: string) {
+  const host = hostname.replace(/\.$/, '');
+  return /^(localhost|.+\.(localhost|local|home\.arpa))$/.test(host)
+    || /^(0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.)[0-9.]+$/.test(host)
+    || /^\[(::\]?|f[cd]|fe[89ab])/.test(host);
+}
+
 /** A friend's invite link, to copy and send them. */
-function InviteLinkDialog({ link, onOpenChange }: { link: { name: string; token: string } | null; onOpenChange: (o: boolean) => void }) {
+function InviteLinkDialog({ link, onClose }: { link: FriendInvite; onClose: () => void }) {
   const { t } = useTranslation('administration');
   const [copied, setCopied] = useState(false);
-  const settings = useQuery({
-    queryKey: ['settings'],
-    queryFn: api.settings,
-    enabled: !!link,
-    staleTime: 0,
-  });
-  const url = link && settings.data
-    ? `${settings.data.public_url || window.location.origin}/invite/${link.token}`
-    : '';
+  const linkInput = useRef<HTMLInputElement>(null);
+  const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings, staleTime: 0 });
+  const remote = useQuery({ queryKey: ['remote', 'friend-invite'], queryFn: api.remote, staleTime: 0, retry: false });
+  const libraries = useLibraries();
+  const check = useMutation({ mutationFn: (_origin: string) => api.checkRemote() });
+  const outside = parseInviteOrigin(remote.data?.url);
+  const advertised = parseInviteOrigin(settings.data?.public_url) ?? outside;
+  const address = advertised ?? new URL(window.location.origin);
+  const origin = address.origin;
+  const url = `${origin}/invite/${link.token}`;
+  const privateOrigin = isPrivateInviteHost(address.hostname);
+  const canCheck = !privateOrigin && remote.data?.enabled && outside?.origin === origin;
+  const checked = check.variables === origin ? check.data : undefined;
+  const shared = libraries.data?.filter((library) => link.library_ids?.includes(library.id));
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      linkInput.current?.focus();
+      linkInput.current?.select();
+    }
+  };
+
   return (
-    <Dialog open={!!link} onOpenChange={(o) => (setCopied(false), onOpenChange(o))}>
-      {link && (
-        <DialogContent
-          title={t('administration:profiles.inviteTitle', { name: link.name })}
-          description={t("administration:profiles.sendThemThisLink")}
-          footer={
-            <DialogClose asChild>
-              <Button variant="primary">{t("administration:profiles.done")}</Button>
-            </DialogClose>
-          }
-        >
-          {settings.isFetching ? (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        title={t('profiles.inviteTitle', { name: link.name })}
+        description={t('profiles.sendThemThisLink')}
+        footer={
+          <DialogClose asChild>
+            <Button variant="primary">{t('profiles.done')}</Button>
+          </DialogClose>
+        }
+      >
+        <div className="space-y-4 pb-2">
+          <div>
+            <p className="text-sm font-semibold">{t('profiles.sharedLibraries')}</p>
+            <p className="break-words text-sm text-muted">
+              {link.library_ids === null ? t('profiles.allLibrariesIncludingNew')
+                : shared ? shared.map((library) => library.name).join(' · ') || libraryCount(0)
+                : libraryCount(link.library_ids.length)}
+            </p>
+          </div>
+          {settings.isFetching || remote.isFetching ? (
             <Loader2 role="status" aria-label={t('profiles.loadingInviteLink')} className="mx-auto my-4 animate-spin" />
           ) : settings.isError ? (
             <ErrorState error={settings.error} onRetry={() => { void settings.refetch(); }} />
-          ) : url && (
+          ) : (
             <>
-              <div className="flex items-center gap-2 pb-2">
-                <input readOnly value={url} onFocus={(e) => e.target.select()} className={cn(inputClass, 'flex-1 font-mono text-xs')} />
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(url).then(() => setCopied(true), () => {});
-                  }}
-                >
-                  {copied ? <Check /> : <Copy />} {copied ? t("administration:profiles.copied") : t("administration:profiles.copy")}
+              <div className="flex items-center gap-2">
+                <input ref={linkInput} aria-label={t('profiles.inviteLink')} readOnly value={url} onFocus={(e) => e.target.select()} className={cn(inputClass, 'min-w-0 flex-1 font-mono text-xs')} />
+                <Button variant="secondary" onClick={() => void copy()}>
+                  {copied ? <Check /> : <Copy />} {copied ? t('profiles.copied') : t('profiles.copy')}
                 </Button>
               </div>
-              {/^https?:\/\/(localhost|127\.|192\.168\.|10\.)/.test(url) && (
-                <p className="pb-2 text-xs text-subtle">{t("administration:profiles.thisLinkUsesYour")}</p>
+              {canCheck ? (
+                <div className="space-y-2">
+                  <Button size="sm" variant="secondary" disabled={check.isPending} onClick={() => check.mutate(origin)}>
+                    {check.isPending && <Loader2 className="animate-spin" />} {t('profiles.checkInviteAddress')}
+                  </Button>
+                  {(checked || (check.variables === origin && check.isError)) && (
+                    <p role="status" className={cn('text-xs', checked?.reachable ? 'text-muted' : 'text-warning')}>
+                      {checked?.reachable ? t('profiles.inviteAddressAnswered') : t('profiles.inviteAddressFailed')}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-muted">
+                  {privateOrigin ? t('profiles.privateInviteAddress')
+                    : advertised ? t('profiles.inviteAddressUnchecked')
+                    : t('profiles.inviteAddressFromBrowser')}{' '}
+                  <Link className="underline underline-offset-2" to="/settings?section=access">{t('common:settings.navigation.accessDevices')}</Link>
+                </p>
               )}
             </>
           )}
-        </DialogContent>
-      )}
+        </div>
+      </DialogContent>
     </Dialog>
   );
 }
@@ -248,7 +304,7 @@ function ProfileForm({ profile, friend, onDone }: { profile?: Profile; friend?: 
 
   return (
     <DialogContent
-      title={profile ? t('administration:profiles.editTitle', { name: profile.name }) : friend ? t("administration:profiles.addAFriend") : t("administration:profiles.addAProfile")}
+      title={profile ? t('administration:profiles.editTitle', { name: profile.name }) : friend ? t("administration:profiles.addFriend") : t("administration:profiles.addAProfile")}
       description={!profile && friend ? t("administration:profiles.chooseWhatTheyCan") : undefined}
       footer={
         <>
@@ -345,7 +401,7 @@ function ProfileForm({ profile, friend, onDone }: { profile?: Profile; friend?: 
             {maxAge > 0 && <p className="mt-2 text-xs text-subtle">{t("administration:profiles.titlesWithoutAnAge")}</p>}
           </div>
         )}
-        {!profile?.is_admin && libraries.length > 1 && (
+        {!profile?.is_admin && libraries.length > (friend ? 0 : 1) && (
           <div>
             <span className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-subtle">{t("administration:profiles.libraries")}</span>
             <div className="divide-y divide-border overflow-hidden rounded-xl bg-surface-2/50 ring-1 ring-border">

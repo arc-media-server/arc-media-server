@@ -46,25 +46,55 @@ for (const width of [1280, 390]) test(`public server URL saves, rejects invalid 
   expect(errors).toEqual([]);
 });
 
-test('friend invite links use the public URL and fall back to the browser origin', async ({ page }) => {
+test('friend invite shows shared libraries and checks the address before sending', async ({ page }) => {
   const reset = await fetch('http://127.0.0.1:18200/reset', { method: 'POST' });
   expect(reset.ok).toBeTruthy();
+  const media = await reset.json();
   expect((await page.request.post('/api/auth/setup', { data: { name: 'Admin', password: 'Arc-invite-fixture-123', local_bypass: false } })).ok()).toBeTruthy();
-  expect((await page.request.patch('/api/settings', { data: { public_url: 'https://arc.example.com' } })).ok()).toBeTruthy();
-
+  expect((await page.request.patch('/api/settings', { data: { public_url: 'https://arc.example.com', remote_access: true, upnp: false } })).ok()).toBeTruthy();
+  for (const [name, kind, path] of [['Films', 'movies', media.movies], ['Private TV', 'shows', media.shows]]) {
+    expect((await page.request.post('/api/libraries', { data: { name, kind, paths: [path] } })).ok()).toBeTruthy();
+  }
+  let checks = 0;
+  await page.route('**/api/remote/check', route => route.fulfill({ json: { reachable: ++checks > 1 } }));
+  await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/profiles');
-  await page.getByRole('button', { name: 'Add Friend', exact: true }).click();
-  const dialog = page.getByRole('dialog');
+  await page.getByRole('button', { name: 'Invite a friend', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Invite a friend', exact: true });
   await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Reviewer');
+  await expect(dialog.getByText('Private TV', { exact: true })).toBeHidden();
+  await dialog.getByRole('switch').click();
+  await dialog.getByRole('checkbox', { name: 'Private TV', exact: true }).uncheck();
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+
   const invite = page.getByRole('dialog', { name: 'Invite Reviewer', exact: true });
-  const link = invite.getByRole('textbox');
+  const link = invite.getByRole('textbox', { name: 'Invite Link', exact: true });
+  await expect(invite.getByText('Shared libraries', { exact: true })).toBeVisible();
+  await expect(invite.getByText('Films', { exact: true })).toBeVisible();
+  await expect(invite.getByText('Private TV', { exact: true })).toHaveCount(0);
   await expect(link).toHaveValue(/^https:\/\/arc\.example\.com\/invite\/[^/]+$/);
-  const original = await link.inputValue();
+  expect(checks).toBe(0);
+  const check = invite.getByRole('button', { name: 'Check address', exact: true });
+  await check.click();
+  await expect(invite.getByRole('status')).toContainText('Check DNS, port forwarding or your reverse proxy');
+  await expect(invite.getByRole('button', { name: 'Copy', exact: true })).toBeEnabled();
+  await check.click();
+  await expect(invite.getByRole('status')).toContainText('Test it from outside your network');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const original = new URL(await link.inputValue());
   await invite.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   expect((await page.request.patch('/api/settings', { data: { public_url: '' } })).ok()).toBeTruthy();
   await page.getByRole('button', { name: 'Invite Link', exact: true }).click();
+  await expect(link).toHaveValue(/^http:\/\/203\.0\.113\.8:8099\/invite\/[^/]+$/);
+  expect(new URL(await link.inputValue()).pathname).not.toBe(original.pathname);
+  await expect(invite.getByText('Films', { exact: true })).toBeVisible();
+  await invite.getByRole('button', { name: 'Done', exact: true }).click();
+
+  expect((await page.request.patch('/api/settings', { data: { remote_access: false } })).ok()).toBeTruthy();
+  await page.getByRole('button', { name: 'Invite Link', exact: true }).click();
   await expect(link).toHaveValue(/^http:\/\/127\.0\.0\.1:18199\/invite\/[^/]+$/);
-  expect(new URL(await link.inputValue()).pathname).not.toBe(new URL(original).pathname);
+  await expect(invite.getByText(/This link uses a private network address/)).toBeVisible();
+  await expect(invite.getByRole('button', { name: 'Check address', exact: true })).toHaveCount(0);
 });
