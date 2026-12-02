@@ -6685,6 +6685,13 @@ POST /auth/friend
 POST /auth/friend 200
 POST /auth/friend 200 .token string
 POST /auth/friend 204
+POST /auth/friend-handoff
+POST /auth/friend-handoff 200
+POST /auth/friend-handoff 200 .code string
+POST /auth/friend-handoff 200 .expires_in integer
+POST /auth/friend-handoff/claim
+POST /auth/friend-handoff/claim 200
+POST /auth/friend-handoff/claim 200 .token string
 POST /auth/link
 POST /auth/link 200
 POST /auth/link 200 .code string

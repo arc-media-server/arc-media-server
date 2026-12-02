@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Loader2 } from 'lucide-react';
@@ -96,7 +96,48 @@ export function InviteAccepted({ name }: { name: string }) {
         <Link to="/" replace className={buttonVariants({ variant: 'primary', size: 'lg', className: 'mt-6 w-full' })}>
           {t('invite.watchHere')}
         </Link>
+        {window.location.protocol === 'https:' && /Android/i.test(navigator.userAgent) && <OpenInArc />}
       </Card>
     </AuthScreen>
+  );
+}
+
+function OpenInArc() {
+  const { t } = useTranslation('auth');
+  const fallback = new URLSearchParams(window.location.search).get('app') === 'unavailable';
+  const prepare = useQuery({
+    queryKey: ['friend-app-handoff'],
+    queryFn: api.prepareFriendHandoff,
+    enabled: !fallback,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (!prepare.data) return;
+    const remaining = prepare.dataUpdatedAt + prepare.data.expires_in * 1000 - Date.now();
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, remaining - 5_000));
+    setExpired(false);
+    return () => window.clearTimeout(timer);
+  }, [prepare.data, prepare.dataUpdatedAt]);
+
+  if (fallback) return <p className="mt-3 text-sm text-muted">{t('invite.appLinkUnavailable')}</p>;
+  if (prepare.isFetching) return <p role="status" className="mt-3 text-sm text-muted">{t('invite.preparingAppLink')}</p>;
+  if (!prepare.data || expired) {
+    return (
+      <Button variant="secondary" size="lg" className="mt-3 w-full" onClick={() => void prepare.refetch()}>
+        {t('invite.prepareAppLink')}
+      </Button>
+    );
+  }
+  const origin = window.location.origin;
+  const browserFallback = encodeURIComponent(origin + '/?welcome=friend&app=unavailable');
+  const appLink = `intent://friend-handoff?server=${encodeURIComponent(origin)}&code=${encodeURIComponent(prepare.data.code)}#Intent;scheme=arc;package=org.arcmediaserver.android;S.browser_fallback_url=${browserFallback};end`;
+  // A direct tap retains the user's browser gesture, including on slow connections.
+  return (
+    <a href={appLink} referrerPolicy="no-referrer" className={buttonVariants({ size: 'lg', className: 'mt-3 w-full' })}>
+      {t('invite.openInArc')}
+    </a>
   );
 }
