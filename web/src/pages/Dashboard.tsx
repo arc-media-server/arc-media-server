@@ -163,6 +163,12 @@ function PlaybackCard({ playback: p, onStop }: { playback: Playback; onStop: () 
           </span>
           <span>{p.device}</span>
           <span className="text-subtle">{p.address}</span>
+          {p.local != null && p.https != null && (
+            <span>{t('reports:dashboard.playbackConnection', {
+              network: p.local ? t('reports:dashboard.localConnection') : t('reports:dashboard.remoteConnection'),
+              protocol: p.https ? 'HTTPS' : 'HTTP',
+            })}</span>
+          )}
           <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted ring-1 ring-border">
             {p.method === 'direct' ? t("reports:dashboard.directPlay") : p.method === 'remux'
               ? p.throttled ? t('reports:dashboard.directStreamThrottled') : t('reports:dashboard.directStream')

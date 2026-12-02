@@ -1383,11 +1383,12 @@ test('poster menu: Watchlist changes show straight away and a slow action still 
 });
 
 
-test('Dashboard distinguishes direct play, direct stream and transcoding', async ({ page }) => {
+test('Dashboard shows playback methods and connection details', async ({ page }) => {
   const { item } = await seed(page);
   await page.route('**/api/playing', r => r.fulfill({ json: ['direct', 'remux', 'transcode'].map((method, i) => ({
     id: 'playing-' + i, item, profile: { id: 'admin', name: 'Admin', color: '#888' }, method, state: 'playing', device: 'Fixture', address: '127.0.0.1', started_at: 1,
     position_ms: 60_000, duration_ms: 120000, throttled: method === 'transcode',
+    local: i === 2 ? undefined : i === 0, https: i === 2 ? undefined : i === 1,
     converted_ms: method === 'direct' ? undefined : 90_000,
     stream: method === 'direct'
       ? { video: 'HEVC 4K Dolby Vision', audio: 'Dolby Digital Plus 5.1' }
@@ -1399,6 +1400,9 @@ test('Dashboard distinguishes direct play, direct stream and transcoding', async
   await expect(page.getByText('Direct Play', { exact: true })).toBeVisible();
   await expect(page.getByText('Direct Stream', { exact: true })).toBeVisible();
   await expect(page.getByText('Transcoding (throttled)', { exact: true })).toBeVisible();
+  await expect(page.getByText('Local · HTTP', { exact: true })).toBeVisible();
+  await expect(page.getByText('Remote · HTTPS', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^(Local|Remote) · HTTPS?$/)).toHaveCount(2);
   // Stream details: what's sent as it is, what's converted to what, why, by what, how far ahead.
   await expect(page.getByText('HEVC 4K Dolby Vision (as it is)', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Dolby TrueHD 7.1 → Dolby Digital Plus 5.1', { exact: true })).toBeVisible();

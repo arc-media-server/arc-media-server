@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"ams/internal/auth"
 )
 
 func TestNowPlayingStop(t *testing.T) {
@@ -129,5 +131,44 @@ func TestNowPlayingUsesTheAppsName(t *testing.T) {
 		if p.itemID == "movie2" && p.device != "Edge on Windows" {
 			t.Fatalf("browser device = %q", p.device)
 		}
+	}
+}
+
+func TestNowPlayingConnectionDetails(t *testing.T) {
+	proxies, _, err := auth.ParseNetworks("198.51.100.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth.SetTrustedProxies(proxies)
+	t.Cleanup(func() { auth.SetTrustedProxies(nil) })
+
+	n := newNowPlaying()
+	for _, tc := range []struct {
+		name, url, peer, forwardedIP, address string
+		local, https                          bool
+	}{
+		{name: "direct local HTTP", url: "http://arc/", peer: "127.0.0.1", address: "127.0.0.1", local: true},
+		{name: "direct local TLS", url: "https://arc/", peer: "127.0.0.1", address: "127.0.0.1", local: true, https: true},
+		{name: "trusted proxy from home", url: "http://arc/", peer: "198.51.100.2", forwardedIP: "127.0.0.1", address: "127.0.0.1", local: true, https: true},
+		{name: "trusted proxy from outside", url: "http://arc/", peer: "198.51.100.2", forwardedIP: "203.0.113.5", address: "203.0.113.5", https: true},
+		{name: "untrusted forwarding headers", url: "http://arc/", peer: "203.0.113.5", forwardedIP: "127.0.0.1", address: "203.0.113.5"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("POST", tc.url, nil)
+			r.RemoteAddr = tc.peer + ":4000"
+			r = r.WithContext(context.WithValue(r.Context(), sessionKey, "tv"))
+			if tc.forwardedIP != "" {
+				r.Header.Set("X-Forwarded-For", tc.forwardedIP)
+				r.Header.Set("X-Forwarded-Proto", "https")
+			}
+			if why, _ := n.progress(r, "movie1", 5000, 60000, "playing"); why != "" {
+				t.Fatal(why)
+			}
+			p := n.list()[0]
+			if p.address != tc.address || p.local != tc.local || p.https != tc.https {
+				t.Fatalf("address=%q local=%t https=%t, want address=%q local=%t https=%t",
+					p.address, p.local, p.https, tc.address, tc.local, tc.https)
+			}
+		})
 	}
 }

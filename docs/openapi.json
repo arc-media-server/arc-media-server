@@ -3849,11 +3849,17 @@
           "extra": {
             "type": "string"
           },
+          "https": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
           "item": {
             "$ref": "#/components/schemas/Item"
+          },
+          "local": {
+            "type": "boolean"
           },
           "method": {
             "type": "string"
@@ -3887,8 +3893,10 @@
           "address",
           "device",
           "duration_ms",
+          "https",
           "id",
           "item",
+          "local",
           "method",
           "position_ms",
           "profile",
