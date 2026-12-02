@@ -17,7 +17,6 @@ let generation = 0;
 let fixtures;
 let stopped = false;
 let resetting = false;
-const linkRequests = new Map();
 let metadataDelayMS = 0;
 let releaseMetadata;
 let metadataGate = Promise.resolve();
@@ -84,12 +83,11 @@ async function reset(restart = false) {
   holdMetadata(false);
   holdEpisodes(false);
   failing = '';
-  linkRequests.clear();
   await stopApp();
   const data = join(root, `data-${restart ? generation : ++generation}`);
   child = spawn(binary, ['-data', data, '-config', 'none'], {
     cwd: root, env: { ...env, AMS_LISTEN: '127.0.0.1:18199', AMS_TMDB_URL: 'http://127.0.0.1:18200/tmdb', AMS_TVDB_URL: 'http://127.0.0.1:18200/tvdb',
-      AMS_LINK_SERVICE_URL: 'http://127.0.0.1:18200', AMS_LINK_NUMERIC_PILOT: 'true', AMS_PUBLIC_IP_URL: 'http://127.0.0.1:18200/public-ip', AMS_UPNP_URL: 'http://127.0.0.1:18200/no-upnp',
+      AMS_PUBLIC_IP_URL: 'http://127.0.0.1:18200/public-ip', AMS_UPNP_URL: 'http://127.0.0.1:18200/no-upnp',
       AMS_IMDB_RATINGS_URL: 'http://127.0.0.1:18200/no-ratings', AMS_OMDB_URL: 'http://127.0.0.1:18200/no-scores',
       AMS_INTRODB_URL: 'http://127.0.0.1:18200/no-markers', AMS_THEINTRODB_URL: 'http://127.0.0.1:18200/no-markers' },
     stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true,
@@ -172,25 +170,6 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/health') return json(200, { ready: true });
     if (url.pathname === '/public-ip') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('203.0.113.8'); }
     if (url.pathname === '/fixtures') return json(200, fixtures);
-    if (url.pathname.startsWith('/v1/pairings/') && req.method === 'POST') {
-      const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
-      const data = JSON.parse(Buffer.concat(chunks).toString());
-      const operation = url.pathname.split('/').at(-1);
-      if (operation === 'fixture') {
-        linkRequests.set(data.code, { request_id: data.request_id, device: data.device, public_key: data.public_key });
-        return json(201, { created: true });
-      }
-      const pairing = linkRequests.get(data.code);
-      if (!pairing) return json(404, { error: 'pairing unavailable' });
-      if (operation === 'lookup' && !pairing.offer) return json(200, pairing);
-      if (operation === 'offer' && !pairing.offer && pairing.request_id === data.request_id) {
-        pairing.offer = { origin: data.origin, offer_id: data.offer_id };
-        return json(200, { status: 'offered' });
-      }
-      if (operation === 'fixture-offer' && pairing.offer) return json(200, pairing.offer);
-      return json(404, { error: 'pairing unavailable' });
-    }
     if (url.pathname === '/adaptive-media' && req.method === 'POST') {
       const folder = join(root, 'adaptive-media');
       await mkdir(folder, { recursive: true });
