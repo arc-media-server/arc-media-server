@@ -86,15 +86,53 @@ test('friend invite shows shared libraries and checks the address before sending
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   expect((await page.request.patch('/api/settings', { data: { public_url: '' } })).ok()).toBeTruthy();
-  await page.getByRole('button', { name: 'Invite Link', exact: true }).click();
+  await page.getByRole('button', { name: 'Replace invite', exact: true }).click();
   await expect(link).toHaveValue(/^http:\/\/203\.0\.113\.8:8099\/invite\/[^/]+$/);
   expect(new URL(await link.inputValue()).pathname).not.toBe(original.pathname);
   await expect(invite.getByText('Films', { exact: true })).toBeVisible();
   await invite.getByRole('button', { name: 'Done', exact: true }).click();
 
   expect((await page.request.patch('/api/settings', { data: { remote_access: false } })).ok()).toBeTruthy();
-  await page.getByRole('button', { name: 'Invite Link', exact: true }).click();
+  await page.getByRole('button', { name: 'Replace invite', exact: true }).click();
   await expect(link).toHaveValue(/^http:\/\/127\.0\.0\.1:18199\/invite\/[^/]+$/);
   await expect(invite.getByText(/This link uses a private network address/)).toBeVisible();
   await expect(invite.getByRole('button', { name: 'Check address', exact: true })).toHaveCount(0);
+});
+
+test('Profiles distinguishes pending, expired and joined friends', async ({ page, browser }) => {
+  expect((await fetch('http://127.0.0.1:18200/reset', { method: 'POST' })).ok).toBeTruthy();
+  expect((await page.request.post('/api/auth/setup', { data: { name: 'Admin', password: 'Arc-invite-status-fixture', local_bypass: false } })).ok()).toBeTruthy();
+  const add = async (name: string) => {
+    const response = await page.request.post('/api/profiles', { data: { name, friend: true } });
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  await add('Waiting');
+  const expired = await add('Expired friend');
+  const joined = await add('Joined friend');
+  const isolated = await browser.newContext({ baseURL: 'http://127.0.0.1:18199' });
+  try {
+    expect((await isolated.request.post('/api/invites/' + joined.invite_token, { data: { password: 'Arc-invite-status-recipient' } })).ok()).toBeTruthy();
+  } finally {
+    await isolated.close();
+  }
+  await page.route('**/api/profiles', async (route) => {
+    const response = await route.fetch();
+    const profiles = await response.json();
+    const p = profiles.find((entry: { id: string }) => entry.id === expired.id);
+    p.invite_expires_at = Math.floor(Date.now() / 1000) - 60;
+    await route.fulfill({ response, json: profiles });
+  });
+
+  await page.goto('/profiles');
+  await expect(page.getByText('Invite pending · All libraries', { exact: true })).toBeVisible();
+  await expect(page.getByText('Invite expired · All libraries', { exact: true })).toBeVisible();
+  await expect(page.getByText('Joined · All libraries', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Replace invite', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reset Password', exact: true })).toBeVisible();
+  await page.unroute('**/api/profiles');
+  await page.getByRole('button', { name: 'New invite', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Invite Expired friend' })).toBeVisible();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByText('Invite pending · All libraries', { exact: true })).toHaveCount(2);
 });

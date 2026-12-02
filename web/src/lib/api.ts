@@ -1225,7 +1225,7 @@ export const api = {
   logout: () => request<void>('POST', '/api/auth/logout'),
   setOwnPin: (pin: string, current = '') => request<{ has_pin: boolean }>('PUT', '/api/me/pin', { current, pin }),
   changePassword: (current: string, next: string) => request<void>('POST', '/api/auth/password', { current, new: next }),
-  profiles: () => request<Profile[]>('GET', '/api/profiles'),
+  profiles: () => request<Array<Profile & { invite_expires_at?: number }>>('GET', '/api/profiles'),
   createProfile: (p: { name: string; color: ProfileColor; friend?: boolean; pin?: string; max_age?: number; library_ids?: number[] | null; exclude_labels?: string[] }) => request<Profile>('POST', '/api/profiles', p),
   updateProfile: (id: string, p: { name?: string; color?: ProfileColor; pin?: string; max_age?: number; library_ids?: number[] | null; exclude_labels?: string[] }) => request<Profile>('PATCH', `/api/profiles/${id}`, p),
   profilePrefs: (id: string) => request<Prefs>('GET', `/api/profiles/${id}/prefs`),

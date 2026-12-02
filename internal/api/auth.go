@@ -677,6 +677,12 @@ func (s *Server) setOwnPIN(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"has_pin": hash != ""})
 }
 
+type managedProfileDTO struct {
+	profileDTO
+	// Pending or expired invite, in Unix seconds. Only exposed to the admin list.
+	InviteExpiresAt int64 `json:"invite_expires_at,omitempty"`
+}
+
 // listProfiles: GET /api/profiles. Profiles.
 func (s *Server) listProfiles(w http.ResponseWriter, r *http.Request) {
 	users, err := s.store.ListUsers(r.Context())
@@ -684,9 +690,13 @@ func (s *Server) listProfiles(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	out := make([]profileDTO, 0, len(users))
+	out := make([]managedProfileDTO, 0, len(users))
 	for _, u := range users {
-		out = append(out, toProfile(u))
+		profile := managedProfileDTO{profileDTO: toProfile(u)}
+		if u.IsFriend {
+			profile.InviteExpiresAt = u.InviteExpiresAt
+		}
+		out = append(out, profile)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

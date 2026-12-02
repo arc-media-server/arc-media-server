@@ -68,7 +68,11 @@
     "libraryCount_one": "{{count}} library",
     "libraryCount_other": "{{count}} libraries",
     "joined": "Joined",
-    "invited": "Invited, hasn't joined yet",
+    "invitePending": "Invite pending",
+    "inviteExpired": "Invite expired",
+    "inviteExpires": "Expires {{date}}",
+    "replaceInviteLink": "Replace invite",
+    "newInviteLink": "New invite",
     "adminWithoutPin": "Anyone can use this profile. At home, the admin profile asks for the password instead."
   },
   "backups": {
