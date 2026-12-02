@@ -1,7 +1,7 @@
 import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
 import { useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Link2, Loader2, Lock, Pencil, Plus, SlidersHorizontal, Trash2, UserPlus } from 'lucide-react';
 import { api, type Profile, type ProfileColor } from '@/lib/api';
@@ -23,18 +23,7 @@ export function ProfilesPage() {
   const { t } = useTranslation('administration');
   const qc = useQueryClient();
   const profiles = useQuery({ queryKey: ['profiles'], queryFn: api.profiles });
-  const [params, setParams] = useSearchParams();
-  const [editTarget, setEditing] = useState<Profile | 'new' | 'friend' | null>(null);
-  const fromAccessSettings = params.get('invite') === 'friend';
-  const editing = editTarget ?? (fromAccessSettings ? 'friend' : null);
-  const closeEditor = () => {
-    setEditing(null);
-    if (fromAccessSettings) {
-      const next = new URLSearchParams(params);
-      next.delete('invite');
-      setParams(next, { replace: true });
-    }
-  };
+  const [editing, setEditing] = useState<Profile | 'new' | 'friend' | null>(null);
   // A friend's invite link to show.
   const [link, setLink] = useState<FriendInvite | null>(null);
   const reinvite = useMutation({
@@ -143,13 +132,13 @@ export function ProfilesPage() {
 
       {link && <InviteLinkDialog link={link} onClose={() => setLink(null)} />}
       <EditOtherHomeDialog target={home} open={!!home} onOpenChange={(o) => !o && setHome(null)} />
-      <Dialog open={!!editing} onOpenChange={(o) => !o && closeEditor()}>
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         {editing && (
           <ProfileForm
             profile={typeof editing === 'string' ? undefined : editing}
             friend={editing === 'friend' || (typeof editing === 'object' && !!editing.is_friend)}
             onDone={(p) => {
-              closeEditor();
+              setEditing(null);
               if (p?.invite_token) setLink({ name: p.name, library_ids: p.library_ids, token: p.invite_token });
             }}
           />

@@ -1,6 +1,6 @@
 # Make friend invites easier to share
 
-Open **Settings → Access & devices → Invite a friend** to use the existing friend form.
+Open **Settings → Profiles → Invite a friend** to use the friend form.
 Before copying the invite, review the library names, no library access, or all libraries
 including future additions. The confirmation also works for replacement links. With
 one library, an owner can share just that library without granting access to future ones.
@@ -16,6 +16,6 @@ from inside. A failed check leaves the link available to copy.
 The web confirmation keeps the one-time link on the server that issued it. Password setup,
 expiry and library authorization use the existing flow. No new API, persisted data or logs.
 
-The isolated browser test exercises the Access & devices entry, restricted library
+The isolated browser test exercises the Profiles entry, restricted library
 selection, public URL and browser fallback, discovered outside address and retry after
 a failed check. The external reachability check is simulated.

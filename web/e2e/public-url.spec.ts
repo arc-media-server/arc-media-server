@@ -58,8 +58,8 @@ test('friend invite shows shared libraries and checks the address before sending
   let checks = 0;
   await page.route('**/api/remote/check', route => route.fulfill({ json: { reachable: ++checks > 1 } }));
   await page.setViewportSize({ width: 390, height: 900 });
-  await page.goto('/settings?section=access');
-  await page.getByRole('link', { name: 'Invite a friend', exact: true }).click();
+  await page.goto('/profiles');
+  await page.getByRole('button', { name: 'Invite a friend', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Invite a friend', exact: true });
   await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Reviewer');
   await expect(dialog.getByText('Private TV', { exact: true })).toBeHidden();
@@ -84,7 +84,6 @@ test('friend invite shows shared libraries and checks the address before sending
   const original = new URL(await link.inputValue());
   await invite.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page).toHaveURL(/\/profiles$/);
 
   expect((await page.request.patch('/api/settings', { data: { public_url: '' } })).ok()).toBeTruthy();
   await page.getByRole('button', { name: 'Invite Link', exact: true }).click();
