@@ -75,7 +75,7 @@ Send progress with `PUT /items/{id}/progress`. Players that can't send the Autho
 | POST | `/api/auth/link` | anyone | {"device"} gives a TV a code to show, and a poll token to ask with whether it's been approved. |
 | GET | `/api/auth/link/{poll}` | anyone | Answers 202 while the code waits, then once with {"token"} after it's approved; 404 when it has run out. |
 | POST | `/api/auth/link/shared/challenge` | anyone | Returns a challenge for a live offer. |
-| POST | `/api/auth/link/shared/claim` | anyone | Issues a device session for valid TV proof. |
+| POST | `/api/auth/link/shared/claim` | anyone |  |
 | POST | `/api/auth/link/approve` | profile | {"code"} signs the TV showing the code in, as this household (it then picks a profile) or, for a friend, as them. The household needs the password to have been used here (or the admin profile), so someone at home without it can't give a device a sign-in that works away from home. |
 | POST | `/api/auth/link/approve-profile` | admin | {"code","profile_id"} links a device to one non-admin household profile. The TV unlocks it with the PIN if set. |
 | POST | `/api/auth/link/shared/lookup` | profile | {"code"} finds a pending shared TV code. |

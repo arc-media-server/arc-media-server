@@ -146,6 +146,18 @@ HTTP loopback is supported for isolated fixtures. Arc also requires remote acces
 configured public HTTPS hostname. Current per-server linking remains available without
 that staging configuration.
 
+### Prefer a local route after linking
+
+The HTTPS claim can also return `server_id` and an optional `local_proxy_ip`. The proxy
+address is an IPv4 hint obtained from the Arc server’s direct upstream connection. It is never
+sent to the shared linking service.
+
+A native app can try the private proxy address or the host found by Arc discovery, keeping
+the approved URL’s hostname, port and HTTPS verification. Check that the HTTPS
+`/api/v1/discover` response identifies the same Arc server before using a private route.
+Use a credential-free probe. If no route qualifies, keep using the approved public URL.
+A proxy or tunnel without a reachable HTTPS endpoint on the LAN needs the public route.
+
 ## Browse episodes and alternate orders
 
 There are three separate choices: the library provider supplies show details; **file episode

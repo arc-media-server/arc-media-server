@@ -45,7 +45,11 @@ async function television(numeric = false) {
       const claims = await Promise.all([attempt(privateKey), attempt(privateKey)]);
       expect(claims.map(claim => claim.status()).sort()).toEqual([200, 404]);
       const issued = claims.find(claim => claim.ok())!;
-      return { Authorization: `Bearer ${(await issued.json()).token}` };
+      const claimed = await issued.json();
+      expect(claimed.server_id).toEqual(expect.any(String));
+      expect(claimed.server_id).not.toBe('');
+      expect(claimed.local_proxy_ip).toBeUndefined();
+      return { Authorization: `Bearer ${claimed.token}` };
     },
   };
 }
