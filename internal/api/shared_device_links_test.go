@@ -70,3 +70,28 @@ func TestSharedDeviceOfferRejectsRevokedApproval(t *testing.T) {
 		t.Fatalf("claim after revocation left %d sessions, err=%v", len(sessions), err)
 	}
 }
+
+func TestSharedLinkProxyIP(t *testing.T) {
+	for _, tc := range []struct {
+		address string
+		want    string
+	}{
+		{"192.168.1.4:1234", "192.168.1.4"},
+		{"[::ffff:10.5.1.4]:1234", "10.5.1.4"},
+		{"127.0.0.1:1234", ""},
+		{"203.0.113.4:1234", ""},
+		{"host.example:1234", ""},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "http://arc.example.test", nil)
+		r.RemoteAddr = tc.address
+		r.Header.Set("X-Forwarded-For", "192.168.1.9")
+		if got := sharedLinkProxyIP(r); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.address, got, tc.want)
+		}
+	}
+	r := httptest.NewRequest(http.MethodPost, "https://arc.example.test", nil)
+	r.RemoteAddr = "192.168.1.4:1234"
+	if got := sharedLinkProxyIP(r); got != "" {
+		t.Errorf("direct TLS request reported a reverse proxy: %s", got)
+	}
+}

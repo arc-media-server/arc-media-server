@@ -97,6 +97,9 @@ export function InviteAccepted({ name }: { name: string }) {
           {t('invite.watchHere')}
         </Link>
         {window.location.protocol === 'https:' && /Android/i.test(navigator.userAgent) && <OpenInArc />}
+        <Link to="/link" replace className={buttonVariants({ variant: 'secondary', size: 'lg', className: 'mt-3 w-full' })}>
+          {t('invite.linkTV')}
+        </Link>
       </Card>
     </AuthScreen>
   );

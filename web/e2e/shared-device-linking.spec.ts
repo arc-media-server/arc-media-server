@@ -45,7 +45,13 @@ async function television(numeric = false) {
       const claims = await Promise.all([attempt(privateKey), attempt(privateKey)]);
       expect(claims.map(claim => claim.status()).sort()).toEqual([200, 404]);
       const issued = claims.find(claim => claim.ok())!;
-      return { Authorization: `Bearer ${(await issued.json()).token}` };
+      const claimed = await issued.json();
+      expect(claimed.server_id).toEqual(expect.any(String));
+      expect(claimed.server_id).not.toBe('');
+      expect(claimed.local_proxy_ip).toBeUndefined();
+      expect(claimed.lan_tls_pin).toMatch(/^[a-f0-9]{64}$/);
+      expect(claimed.lan_tls_port).toBe(18199);
+      return { Authorization: `Bearer ${claimed.token}` };
     },
   };
 }
@@ -102,7 +108,8 @@ test('friend accepts an invite in the browser and links a TV to their own profil
   const tv = await television();
   await page.goto(`/invite/${invite_token}`);
   await page.locator('input[name=password]').fill(password);
-  await page.getByRole('button', { name: 'Link a TV', exact: true }).click();
+  await page.getByRole('button', { name: 'Accept invite', exact: true }).click();
+  await page.getByRole('link', { name: 'Link a TV', exact: true }).click();
   await expect(page).toHaveURL(/\/link$/);
   await startApproval(page);
   await expect(page.getByText('This TV can use only your profile, A friend.')).toBeVisible();

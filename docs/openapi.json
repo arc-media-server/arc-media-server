@@ -5247,6 +5247,29 @@
         ],
         "type": "object"
       },
+      "SharedLinkClaimAnswer": {
+        "properties": {
+          "lan_tls_pin": {
+            "type": "string"
+          },
+          "lan_tls_port": {
+            "type": "integer"
+          },
+          "local_proxy_ip": {
+            "type": "string"
+          },
+          "server_id": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
       "Status": {
         "properties": {
           "detailed": {
@@ -7650,7 +7673,7 @@
     },
     "/auth/link/shared/claim": {
       "post": {
-        "description": "Issues a device session for valid TV proof.\n\nWho may call it: **anyone**.",
+        "description": "\n\nWho may call it: **anyone**.",
         "operationId": "claimSharedLink",
         "requestBody": {
           "content": {
@@ -7679,15 +7702,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "token": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "token"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/SharedLinkClaimAnswer"
                 }
               }
             },
@@ -7799,7 +7814,7 @@
           }
         },
         "security": [],
-        "summary": "Issues a device session for valid TV proof",
+        "summary": "Claim shared link",
         "tags": [
           "Auth"
         ],
