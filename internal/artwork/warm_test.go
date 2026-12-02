@@ -177,3 +177,20 @@ func TestFitWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestWarmVisibleCardsUsesCachedOriginalsAndFittedWidth(t *testing.T) {
+	_, src := warmProvider(t)
+	c := newWarmCache(t)
+	if downloaded, failed := c.Prefetch(t.Context(), []string{src["poster"], src["card"]}); downloaded != 2 || failed != 0 {
+		t.Fatalf("prefetch downloaded %d, failed %d", downloaded, failed)
+	}
+	c.WarmCards(t.Context(), []CardSource{{URL: src["big"]}, {URL: src["poster"]}, {URL: src["card"]}}, 464, 400)
+	for name, width := range map[string]int{"poster": 480, "card": 780} {
+		if _, err := os.Stat(c.sizedFile(Key(src[name]), width)); err != nil {
+			t.Fatalf("expected warmed %s at width %d: %v", name, width, err)
+		}
+	}
+	if _, err := os.Stat(c.file(Key(src["big"]))); !os.IsNotExist(err) {
+		t.Fatalf("warming should skip uncached artwork: %v", err)
+	}
+}

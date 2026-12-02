@@ -115,6 +115,7 @@ type Server struct {
 	store            *store.Store
 	scanner          *scanner.Scanner
 	artwork          *artwork.Cache
+	artworkWarmBusy  atomic.Bool
 	palettes         *palette.Cache
 	paletteLogMu     sync.Mutex
 	paletteWarned    time.Time
@@ -735,6 +736,9 @@ func (s *Server) listItems(w http.ResponseWriter, r *http.Request) {
 		if resp.Letters == nil {
 			resp.Letters = []store.LetterCount{}
 		}
+	}
+	if query.Offset == 0 && query.Jump == "" {
+		s.warmVisibleArtwork(r, out, nil)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

@@ -339,3 +339,59 @@ func isOpaque(img image.Image) bool {
 	}
 	return false
 }
+
+// CardSource is the original for a visible card, with a larger original when available.
+type CardSource struct {
+	URL     string
+	FullURL string
+}
+
+// WarmCards makes the fitted variants of cached originals. A single warm-up batch uses one
+// resize slot at a time and shares the same disk and in-flight jobs as image requests.
+func (c *Cache) WarmCards(ctx context.Context, sources []CardSource, w, h int) {
+	start := time.Now()
+	warmed := 0
+	for _, source := range sources {
+		if ctx.Err() != nil {
+			break
+		}
+		url := source.URL
+		if source.FullURL != "" && snap(w) > CardBackdropWidth {
+			url = source.FullURL
+		}
+		cfg, ok := c.cachedImageConfig(url)
+		if ok && url != source.FullURL && source.FullURL != "" && fitWidth(w, h, cfg.Width, cfg.Height) > CardBackdropWidth {
+			url = source.FullURL
+			cfg, ok = c.cachedImageConfig(url)
+		}
+		if !ok {
+			continue
+		}
+		width := fitWidth(w, h, cfg.Width, cfg.Height)
+		if width <= 0 || cfg.Width <= width || cfg.Width*cfg.Height > maxResizePixels {
+			continue
+		}
+		key := Key(url)
+		if _, err := os.Stat(c.sizedFile(key, width)); err == nil {
+			continue
+		}
+		if err := c.resize(ctx, key, width, false); err == nil {
+			warmed++
+		} else if ctx.Err() == nil {
+			c.log.Debug("visible artwork warm-up failed", "key", key, "width", width)
+		}
+	}
+	if warmed != 0 {
+		c.log.Debug("visible artwork warmed", "count", warmed, "elapsed", time.Since(start))
+	}
+}
+
+func (c *Cache) cachedImageConfig(source string) (image.Config, bool) {
+	f, err := c.OpenCached(source)
+	if err != nil {
+		return image.Config{}, false
+	}
+	defer f.Close()
+	cfg, _, err := image.DecodeConfig(f)
+	return cfg, err == nil
+}
