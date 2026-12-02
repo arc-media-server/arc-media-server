@@ -1,7 +1,7 @@
 # Move the shared TV linking pilot out of the regular development image
 
 The hosted linking Worker, shared approval screens and browser pilot are maintained on
-`codex/shared-link-pilot`. Its test image is
+`device-linking`. Its test image is
 `ghcr.io/arc-media-server/arc-media-server:linking-pilot`.
 
 Regular development builds continue to support direct linking against a known Arc server.
