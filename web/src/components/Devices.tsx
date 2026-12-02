@@ -2,10 +2,12 @@ import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Globe, Loader2, MonitorSmartphone, Tv } from 'lucide-react';
-import { api, type Device } from '@/lib/api';
+import { CheckCircle2, Globe, Loader2, MonitorSmartphone, QrCode, Tv } from 'lucide-react';
+import { api, ApiError, type Device } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import * as fmt from '@/lib/format';
 import { Button } from '@/components/ui/button';
+import { LinkQrScanner } from '@/components/LinkQrScanner';
 import { ToolTokenForm } from '@/components/ToolTokenForm';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ErrorNotice, Page, PageHeader } from '@/components/Page';
@@ -14,7 +16,36 @@ import { ErrorNotice, Page, PageHeader } from '@/components/Page';
 export function LinkDevicePage() {
   const { t } = useTranslation('accessSettings');
   const [code, setCode] = useState('');
-  const link = useMutation({ mutationFn: () => api.approveLink(code) });
+  const normalized = code.toUpperCase().replace(/[ -]/g, '');
+  const shared = normalized.length === 8;
+  const [verification, setVerification] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const { data: auth } = useAuth();
+  const lookup = useMutation({ mutationFn: (value: string) => api.lookupSharedLink(value) });
+  const link = useMutation({
+    mutationFn: ({ code: value, verification: fingerprint, requestId }: {
+      code: string; verification: string; requestId?: string;
+    }) => requestId
+      ? api.approveSharedLink({ code: value, verification: fingerprint, request_id: requestId, scope: auth?.friend ? 'friend' : 'household' })
+      : api.approveLink(value),
+  });
+  const pending = lookup.isPending || link.isPending;
+  const confirming = shared && !!lookup.data;
+  const needsVerification = confirming && !lookup.data?.single_code;
+  const error = lookup.error || link.error;
+  const errorCode = error instanceof ApiError ? error.code : undefined;
+  const feedback = errorCode === 'shared_link_verification' ? t('devices.verificationMismatch')
+    : errorCode === 'shared_link_public_url' ? t('devices.publicURLRequired')
+    : errorCode === 'shared_link_unavailable' ? t('devices.sharedUnavailable')
+    : errorCode === 'shared_link_expired' ? t('devices.codeExpired')
+    : error?.message;
+  const reset = () => {
+    setCode('');
+    setVerification('');
+    setScanning(false);
+    lookup.reset();
+    link.reset();
+  };
   return (
     <Page className="pb-16">
       <PageHeader title={t("accessSettings:devices.linkADevice")} subtitle={t('accessSettings:devices.description')} />
@@ -22,15 +53,12 @@ export function LinkDevicePage() {
         {link.isSuccess ? (
           <div className="rounded-2xl bg-surface p-6 ring-1 ring-border">
             <p className="flex items-center gap-2 font-semibold">
-              <CheckCircle2 className="size-5 text-accent" /> {t('accessSettings:devices.signedIn', { device: link.data.device })}</p>
-            <p className="mt-1 text-sm text-muted">{t("accessSettings:devices.itCanBeSigned")}</p>
+              <CheckCircle2 className="size-5 text-accent" /> {shared ? t('devices.approved', { device: link.data.device }) : t('devices.signedIn', { device: link.data.device })}</p>
+            <p className="mt-1 text-sm text-muted">{shared ? t('devices.finishOnTV') : t('devices.itCanBeSigned')}</p>
             <Button
               variant="secondary"
               className="mt-4"
-              onClick={() => {
-                setCode('');
-                link.reset();
-              }}
+              onClick={reset}
             >{t("accessSettings:devices.linkAnother")}</Button>
           </div>
         ) : (
@@ -38,22 +66,73 @@ export function LinkDevicePage() {
             className="rounded-2xl bg-surface p-6 ring-1 ring-border"
             onSubmit={(e) => {
               e.preventDefault();
-              link.mutate();
+              if (scanning || pending || ![4, 8].includes(normalized.length)) return;
+              if (shared && !lookup.data) {
+                lookup.mutate(normalized);
+                return;
+              }
+              if (needsVerification && verification.replace(/[- ]/g, '').length !== 12) return;
+              link.mutate({ code: normalized, verification, requestId: lookup.data?.request_id });
             }}
           >
+            {scanning ? (
+              <LinkQrScanner onClose={() => setScanning(false)} onScan={(pairing) => {
+                setScanning(false);
+                setCode(pairing.code);
+                setVerification(pairing.verification);
+                link.reset();
+                lookup.mutate(pairing.code);
+              }} />
+            ) : !lookup.data && (
+              <Button type="button" variant="secondary" className="mb-4 w-full"
+                disabled={pending} onClick={() => setScanning(true)}>
+                <QrCode /> {t('devices.scanQR')}
+              </Button>
+            )}
             <input
               autoFocus
               value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))}
+              onChange={(e) => {
+                setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9 -]/g, '').slice(0, 12));
+                setVerification('');
+                lookup.reset();
+                link.reset();
+              }}
               placeholder={t("accessSettings:devices.abcd")}
               aria-label={t("accessSettings:devices.code")}
               autoComplete="off"
               spellCheck={false}
-              className="h-16 w-full rounded-xl bg-surface-2/80 text-center font-mono text-3xl tracking-[0.5em] ring-1 ring-border outline-none placeholder:text-subtle focus:ring-2 focus:ring-accent"
+              disabled={scanning || pending}
+              className="h-16 w-full rounded-xl bg-surface-2/80 text-center font-mono text-2xl tracking-widest ring-1 ring-border outline-none placeholder:text-subtle focus:ring-2 focus:ring-accent"
             />
-            {link.error && <p className="mt-3 text-sm text-warning">{link.error.message}</p>}
-            <Button type="submit" variant="primary" size="lg" className="mt-4 w-full" disabled={code.length < 4 || link.isPending}>
-              {link.isPending && <Loader2 className="animate-spin" />} {t("accessSettings:devices.link")}</Button>
+            {needsVerification && (
+              <label className="mt-4 block text-sm">
+                <span className="block font-medium">{t('devices.verifyTV', { device: lookup.data?.device })}</span>
+                <span className="mt-1 block text-muted">{t('devices.verifyInstructions')}</span>
+                <input
+                  aria-label={t('devices.verificationCode')}
+                  className="mt-2 w-full rounded-lg bg-surface-2 px-3 py-2 font-mono ring-1 ring-border"
+                  value={verification}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={pending}
+                  onChange={(e) => setVerification(e.target.value.toUpperCase().replace(/[^A-F0-9 -]/g, '').slice(0, 16))}
+                />
+              </label>
+            )}
+            {confirming && !needsVerification && (
+              <p className="mt-4 text-sm font-medium">{t('devices.verifyTV', { device: lookup.data?.device })}</p>
+            )}
+            {confirming && (
+              <p className="mt-4 text-sm text-muted">{auth?.friend
+                ? t('devices.friendAccess', { name: auth.profile?.name })
+                : t('devices.householdAccess')}</p>
+            )}
+            {feedback && <p role="alert" className="mt-3 text-sm text-warning">{feedback}</p>}
+            <Button type="submit" variant="primary" size="lg" className="mt-4 w-full"
+              disabled={scanning || pending || ![4, 8].includes(normalized.length) || (needsVerification && verification.replace(/[- ]/g, '').length !== 12)}>
+              {pending && <Loader2 className="animate-spin" />} {shared && !lookup.data ? t('devices.findTV') : t('devices.link')}
+            </Button>
           </form>
         )}
       </div>

@@ -6703,6 +6703,20 @@ POST /auth/link/approve 200 .device string
 POST /auth/link/approve-profile
 POST /auth/link/approve-profile 200
 POST /auth/link/approve-profile 200 .device string
+POST /auth/link/shared/approve
+POST /auth/link/shared/approve 200
+POST /auth/link/shared/approve 200 .device string
+POST /auth/link/shared/challenge
+POST /auth/link/shared/challenge 200
+POST /auth/link/shared/challenge 200 .challenge string
+POST /auth/link/shared/claim
+POST /auth/link/shared/claim 200
+POST /auth/link/shared/claim 200 .token string
+POST /auth/link/shared/lookup
+POST /auth/link/shared/lookup 200
+POST /auth/link/shared/lookup 200 .device string
+POST /auth/link/shared/lookup 200 .request_id string
+POST /auth/link/shared/lookup 200 .single_code boolean
 POST /auth/login
 POST /auth/login 200
 POST /auth/login 200 .token string
