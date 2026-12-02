@@ -1,60 +1,101 @@
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { Loader2 } from 'lucide-react';
-import { api } from '@/lib/api';
-import { Button } from '@/components/ui/button';
+import { api, ApiError } from '@/lib/api';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { AuthScreen, Card, fieldClass, Label } from './Screen';
 
-/** A friend's invite link: they choose a password, then they're in. */
+/** A friend's invite link, opened on the server that issued it. */
 export function AcceptInvite({ token }: { token: string }) {
   const { t } = useTranslation(['auth', 'common']);
-  const invite = useQuery({ queryKey: ['invite', token], queryFn: () => api.invite(token), retry: false });
+  const invite = useQuery({ queryKey: ['invite', token], queryFn: () => api.invite(token), retry: false, staleTime: 0 });
   const [password, setPassword] = useState('');
   const accept = useMutation({
     mutationFn: () => api.acceptInvite(token, password),
-    // A full load, so the app starts afresh at Home as them.
-    onSuccess: () => window.location.replace('/'),
+    // Drop the token from the URL and reload with the friend's session and a clean query cache.
+    onSuccess: () => window.location.replace('/?welcome=friend'),
   });
+  const error = accept.error ?? invite.error;
+  const unavailable = error instanceof ApiError && error.status === 404;
+  const canAccept = !!invite.data && password.length >= 8 && !accept.isPending;
+
   return (
     <AuthScreen>
       <Card>
-        {invite.error ? (
+        {unavailable ? (
+          <>
+            <h1 className="text-2xl font-bold">{t('auth:invite.unavailable')}</h1>
+            <p className="mt-2 text-sm text-muted">{t('auth:invite.askForNew')}</p>
+            <Link to="/" replace className={buttonVariants({ size: 'lg', className: 'mt-6 w-full' })}>{t('common:actions.signIn')}</Link>
+          </>
+        ) : invite.isError ? (
           <>
             <h1 className="text-2xl font-bold">{t('auth:invite.heading')}</h1>
-            <p className="mt-1.5 text-sm text-muted">{invite.error.message}</p>
-            <Button variant="secondary" size="lg" className="mt-6 w-full" onClick={() => (window.location.href = '/')}>{t('common:actions.signIn')}</Button>
+            <p className="mt-2 text-sm text-muted">{t('auth:invite.lookupFailed')}</p>
+            <Button variant="secondary" size="lg" className="mt-6 w-full" disabled={invite.isFetching} onClick={() => void invite.refetch()}>
+              {t('auth:profiles.tryAgain')}
+            </Button>
           </>
-        ) : (
+        ) : invite.data ? (
           <>
-            <h1 className="text-2xl font-bold">{invite.data ? t('auth:invite.namedWelcome', { name: invite.data.name }) : t('auth:invite.welcome')}</h1>
-            <p className="mt-1.5 text-sm text-muted">{t('auth:invite.description')}</p>
+            <h1 className="break-words text-2xl font-bold">{t('auth:invite.namedWelcome', { name: invite.data.name })}</h1>
+            <p className="mt-2 break-words text-sm text-muted">
+              {t('auth:invite.server', { server: invite.data.server_name || t('common:productName') })}
+            </p>
+            <p className="mt-1 break-all text-xs text-subtle">{window.location.host}</p>
+            <p id="friend-password-hint" className="mt-4 text-sm text-muted">{t('auth:invite.choosePassword')}</p>
             <form
-              className="mt-6 space-y-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                accept.mutate();
+              className="mt-4 space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (canAccept) accept.mutate();
               }}
             >
               <label className="block">
                 <Label>{t('auth:password')}</Label>
                 <input
-                  autoFocus
+                  aria-describedby="friend-password-hint"
                   type="password"
                   name="password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(event) => setPassword(event.target.value)}
                   className={fieldClass}
                   autoComplete="new-password"
-                  placeholder={t('auth:passwordHint')}
+                  minLength={8}
+                  required
                 />
               </label>
-              {accept.error && <p className="text-sm text-warning">{accept.error.message}</p>}
-              <Button type="submit" variant="primary" size="lg" className="w-full" disabled={password.length < 8 || !invite.data || accept.isPending}>
-                {accept.isPending && <Loader2 className="animate-spin" />}{' '}{t('auth:invite.start')}</Button>
+              {accept.error && <p role="alert" className="text-sm text-warning">{accept.error.message}</p>}
+              <Button type="submit" variant="primary" size="lg" className="w-full" disabled={!canAccept}>
+                {accept.isPending && <Loader2 className="animate-spin" />} {t('auth:invite.accept')}
+              </Button>
             </form>
           </>
+        ) : (
+          <>
+            <h1 className="text-2xl font-bold">{t('auth:invite.heading')}</h1>
+            <p role="status" className="mt-2 flex items-center gap-2 text-sm text-muted">
+              <Loader2 className="size-4 animate-spin" /> {t('auth:invite.checking')}
+            </p>
+          </>
         )}
+      </Card>
+    </AuthScreen>
+  );
+}
+
+export function InviteAccepted({ name }: { name: string }) {
+  const { t } = useTranslation('auth');
+  return (
+    <AuthScreen>
+      <Card>
+        <h1 className="text-2xl font-bold">{t('invite.accepted')}</h1>
+        <p className="mt-2 break-words text-sm text-muted">{t('invite.signedIn', { name })}</p>
+        <Link to="/" replace className={buttonVariants({ variant: 'primary', size: 'lg', className: 'mt-6 w-full' })}>
+          {t('invite.watchHere')}
+        </Link>
       </Card>
     </AuthScreen>
   );

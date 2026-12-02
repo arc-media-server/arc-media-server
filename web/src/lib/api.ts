@@ -1215,7 +1215,7 @@ export const api = {
     request<Profile>('POST', '/api/auth/setup', body),
   login: (password: string) => request<void>('POST', '/api/auth/login', { password }),
   friendLogin: (name: string, password: string) => request<void>('POST', '/api/auth/friend', { name, password }),
-  invite: (token: string) => request<{ name: string }>('GET', `/api/invites/${encodeURIComponent(token)}`),
+  invite: (token: string) => request<{ name: string; server_name?: string }>('GET', `/api/invites/${encodeURIComponent(token)}`),
   acceptInvite: (token: string, password: string) => request<void>('POST', `/api/invites/${encodeURIComponent(token)}`, { password }),
   reinvite: (id: string) => request<{ invite_token: string }>('POST', `/api/profiles/${id}/invite`),
   chooseProfile: (id: string, secret: { pin?: string; password?: string } = {}) =>
