@@ -1,7 +1,7 @@
 const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const ttl = 300;
 const tokenPattern = /^[a-f0-9]{64}$/;
-const codePattern = /^[2-9A-HJ-NP-Z]{8}$/;
+const codePattern = /^(?:[2-9A-HJ-NP-Z]{8}|[0-9]{8})$/;
 const encoder = new TextEncoder();
 
 // Only these assets are served, and only on a staging Worker with the pilot enabled.
@@ -45,7 +45,7 @@ export default {
       }
       const body = await readJSON(request);
       if (!body) return invalid();
-      return await handle(body, env.PAIRINGS, Math.floor(Date.now() / 1000));
+      return await handle(body, env.PAIRINGS, Math.floor(Date.now() / 1000), env.PILOT_ENABLED === "true");
     } catch {
       // Keep user-supplied values and database error details out of platform logs.
       console.error("Arc pairing request failed");
@@ -115,7 +115,7 @@ function validToken(value) {
 }
 
 function readCode(value) {
-  if (typeof value !== "string" || !/^[a-zA-Z2-9 -]{8,12}$/.test(value)) return null;
+  if (typeof value !== "string" || !/^[a-zA-Z0-9 -]{8,12}$/.test(value)) return null;
   const code = value.replace(/[ -]/g, "").toUpperCase();
   return codePattern.test(code) ? code : null;
 }
@@ -146,7 +146,18 @@ function httpsOrigin(value) {
   return url.hostname.length <= 253 && dnsName.test(url.hostname) ? url.origin : null;
 }
 
-async function start(body, db, now) {
+async function numericCode(publicKey) {
+  const prefix = encoder.encode("arc-device-verification-v1\n");
+  const input = new Uint8Array(prefix.length + 65);
+  input.set(prefix);
+  input.set(Uint8Array.from(publicKey.match(/../g), (byte) => Number.parseInt(byte, 16)), prefix.length);
+  const digest = new DataView(await crypto.subtle.digest("SHA-256", input));
+  return String((digest.getUint32(0) * 65536 + digest.getUint16(4)) % 100_000_000).padStart(8, "0");
+}
+
+async function start(body, db, now, pilotEnabled) {
+  const numeric = body.format === "numeric";
+  if (numeric && !pilotEnabled) return invalid();
   const device = typeof body.device === "string" ? body.device.trim() : "";
   if (!device || encoder.encode(device).length > 80 || /\p{C}/u.test(device) ||
       !(await validPublicKey(body.public_key))) return invalid();
@@ -154,15 +165,17 @@ async function start(body, db, now) {
   const requestID = token();
   const pollSecret = token();
   const pollHash = await hash(pollSecret);
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => alphabet[byte & 31]).join("");
+  for (let attempt = 0; attempt < (numeric ? 1 : 4); attempt++) {
+    const code = numeric ? await numericCode(body.public_key)
+      : Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => alphabet[byte & 31]).join("");
     const inserted = await db.prepare(
       `INSERT INTO pairings (code, request_id, poll_hash, device, public_key, expires_at)
        VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(code) DO NOTHING RETURNING code`,
     ).bind(code, requestID, pollHash, device, body.public_key, now + ttl).first();
     if (inserted) return reply(201, { code, request_id: requestID, poll_secret: pollSecret, expires_in: ttl, interval: 5 });
   }
-  return reply(503, { error: "unavailable" }, { "Retry-After": "10" });
+  return numeric ? reply(409, { error: "code_in_use" })
+    : reply(503, { error: "unavailable" }, { "Retry-After": "10" });
 }
 
 async function lookup(body, db, now) {

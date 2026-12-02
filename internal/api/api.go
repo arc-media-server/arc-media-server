@@ -44,7 +44,8 @@ import (
 
 // Deps is what the API needs from the rest of AMS.
 type Deps struct {
-	LinkServiceURL string // optional pairing service origin for staged rollout
+	LinkServiceURL   string // optional pairing service origin for staged rollout
+	LinkNumericPilot bool   // allows manual eight-digit device verification in staging
 	// WorkContext and Workers own accepted asynchronous API work across listener restarts.
 	WorkContext   context.Context
 	Workers       *sync.WaitGroup
@@ -146,6 +147,7 @@ type Server struct {
 	links            linkCodes
 	sharedLinks      sharedLinkOffers
 	linkServiceURL   string
+	linkNumericPilot bool
 	limiter          *auth.Limiter
 	setupMu          sync.Mutex
 	people           peopleIndex
@@ -155,7 +157,7 @@ type Server struct {
 }
 
 func New(d Deps) http.Handler {
-	s := &Server{linkServiceURL: d.LinkServiceURL, workContext: d.WorkContext, workers: d.Workers, background: d.Background, watchProblem: d.WatchProblem, store: d.Store, scanner: d.Scanner, artwork: d.Artwork, backups: d.Backups, databaseSettings: d.DatabaseSettings,
+	s := &Server{linkServiceURL: d.LinkServiceURL, linkNumericPilot: d.LinkNumericPilot, workContext: d.WorkContext, workers: d.Workers, background: d.Background, watchProblem: d.WatchProblem, store: d.Store, scanner: d.Scanner, artwork: d.Artwork, backups: d.Backups, databaseSettings: d.DatabaseSettings,
 		afterRestore: d.AfterRestore, librariesChanged: d.LibrariesChanged, settings: d.Settings,
 		applySettings: d.ApplySettings, ffprobeStatus: d.FFprobeStatus, uploadsDir: d.UploadsDir, previews: &previews{},
 		playing: newNowPlaying(), transcoder: d.Transcoder, subtitles: d.Subtitles, trickplay: d.Trickplay, subsOnline: d.OpenSubtitles, logs: d.Logs, activity: d.Activity, notify: d.Notify, markers: d.Markers, optimizer: d.Optimize, remote: d.Remote, stats: d.Stats, limiter: auth.NewLimiter(), log: d.Log, version: d.Version}

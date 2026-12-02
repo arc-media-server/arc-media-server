@@ -30,7 +30,8 @@ export function LinkDevicePage() {
       : api.approveLink(value),
   });
   const pending = lookup.isPending || link.isPending;
-  const needsVerification = shared && !!lookup.data;
+  const confirming = shared && !!lookup.data;
+  const needsVerification = confirming && !lookup.data?.single_code;
   const error = lookup.error || link.error;
   const errorCode = error instanceof ApiError ? error.code : undefined;
   const feedback = errorCode === 'shared_link_verification' ? t('devices.verificationMismatch')
@@ -119,7 +120,10 @@ export function LinkDevicePage() {
                 />
               </label>
             )}
-            {needsVerification && (
+            {confirming && !needsVerification && (
+              <p className="mt-4 text-sm font-medium">{t('devices.verifyTV', { device: lookup.data?.device })}</p>
+            )}
+            {confirming && (
               <p className="mt-4 text-sm text-muted">{auth?.friend
                 ? t('devices.friendAccess', { name: auth.profile?.name })
                 : t('devices.householdAccess')}</p>

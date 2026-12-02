@@ -7,8 +7,10 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -25,7 +27,7 @@ import (
 const sharedLinkLifetime = 2 * time.Minute
 
 var (
-	sharedCodePattern = regexp.MustCompile(`^[2-9A-HJ-NP-Z]{8}$`)
+	sharedCodePattern = regexp.MustCompile(`^(?:[2-9A-HJ-NP-Z]{8}|[0-9]{8})$`)
 	sharedHexPattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	sharedHostPattern = regexp.MustCompile(`^[a-z0-9.-]+\.[a-z][a-z0-9-]*$`)
 	sharedLinkHTTP    = &http.Client{
@@ -189,6 +191,16 @@ func (s *Server) findSharedDevice(w http.ResponseWriter, r *http.Request, code s
 	return device, true
 }
 
+func sharedDeviceFingerprint(publicKey string) [32]byte {
+	_, raw := sharedDeviceKey(publicKey)
+	return sha256.Sum256(append([]byte("arc-device-verification-v1\n"), raw...))
+}
+
+func matchesNumericLinkCode(code string, sum [32]byte) bool {
+	expected := fmt.Sprintf("%08d", (binary.BigEndian.Uint64(sum[:8])>>16)%100_000_000)
+	return subtle.ConstantTimeCompare([]byte(code), []byte(expected)) == 1
+}
+
 func (s *Server) canApproveSharedLink(se *store.Session, u *store.User) bool {
 	return se != nil && u != nil && se.UserID == u.ID && se.BoundProfileID == "" &&
 		((se.Via == "friend" && u.IsFriend) || se.Via == "password" || u.IsAdmin)
@@ -218,7 +230,11 @@ func (s *Server) lookupSharedLink(w http.ResponseWriter, r *http.Request) {
 	}
 	device, ok := s.findSharedDevice(w, r, body.Code)
 	if ok {
-		writeJSON(w, http.StatusOK, map[string]string{"device": device.Device, "request_id": device.RequestID})
+		writeJSON(w, http.StatusOK, struct {
+			Device     string `json:"device"`
+			RequestID  string `json:"request_id"`
+			SingleCode bool   `json:"single_code,omitempty"`
+		}{device.Device, device.RequestID, s.linkNumericPilot && matchesNumericLinkCode(body.Code, sharedDeviceFingerprint(device.PublicKey))})
 	}
 }
 
@@ -277,10 +293,13 @@ func (s *Server) approveSharedLink(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_, raw := sharedDeviceKey(device.PublicKey)
-	sum := sha256.Sum256(append([]byte("arc-device-verification-v1\n"), raw...))
+	sum := sharedDeviceFingerprint(device.PublicKey)
 	verification := strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(body.Verification, "-", ""), " ", ""))
-	if body.RequestID != device.RequestID || subtle.ConstantTimeCompare([]byte(verification), []byte(hex.EncodeToString(sum[:6]))) != 1 {
+	verified := subtle.ConstantTimeCompare([]byte(verification), []byte(hex.EncodeToString(sum[:6]))) == 1
+	if body.Verification == "" {
+		verified = s.linkNumericPilot && matchesNumericLinkCode(body.Code, sum)
+	}
+	if body.RequestID != device.RequestID || !verified {
 		writeError(w, http.StatusConflict, "the verification code does not match the TV", "shared_link_verification")
 		return
 	}

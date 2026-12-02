@@ -89,7 +89,7 @@ async function reset(restart = false) {
   const data = join(root, `data-${restart ? generation : ++generation}`);
   child = spawn(binary, ['-data', data, '-config', 'none'], {
     cwd: root, env: { ...env, AMS_LISTEN: '127.0.0.1:18199', AMS_TMDB_URL: 'http://127.0.0.1:18200/tmdb', AMS_TVDB_URL: 'http://127.0.0.1:18200/tvdb',
-      AMS_LINK_SERVICE_URL: 'http://127.0.0.1:18200', AMS_PUBLIC_IP_URL: 'http://127.0.0.1:18200/public-ip', AMS_UPNP_URL: 'http://127.0.0.1:18200/no-upnp',
+      AMS_LINK_SERVICE_URL: 'http://127.0.0.1:18200', AMS_LINK_NUMERIC_PILOT: 'true', AMS_PUBLIC_IP_URL: 'http://127.0.0.1:18200/public-ip', AMS_UPNP_URL: 'http://127.0.0.1:18200/no-upnp',
       AMS_IMDB_RATINGS_URL: 'http://127.0.0.1:18200/no-ratings', AMS_OMDB_URL: 'http://127.0.0.1:18200/no-scores',
       AMS_INTRODB_URL: 'http://127.0.0.1:18200/no-markers', AMS_THEINTRODB_URL: 'http://127.0.0.1:18200/no-markers' },
     stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true,
