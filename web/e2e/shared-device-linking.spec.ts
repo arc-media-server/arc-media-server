@@ -1,4 +1,5 @@
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 const fixture = 'http://127.0.0.1:18200/v1/pairings';
@@ -54,7 +55,7 @@ async function startApproval(page: Page) {
   await expect(page.getByText('Confirm Family TV')).toBeVisible();
 }
 
-test('owner approves a remote TV for one existing PIN-protected household profile', async ({ page, request }) => {
+test('owner approves a remote TV for the household profile picker', async ({ page, request }) => {
   const created = await page.request.post('/api/v1/profiles', { data: { name: 'Alex', pin: '1234' } });
   expect(created.status()).toBe(201);
   const { id } = await created.json();
@@ -62,7 +63,7 @@ test('owner approves a remote TV for one existing PIN-protected household profil
   await page.goto('/link');
   await startApproval(page);
   await expect(page.getByRole('button', { name: 'Link', exact: true })).toBeDisabled();
-  await page.getByRole('combobox', { name: /Allow this TV to use/ }).selectOption(id);
+  await expect(page.getByRole('combobox')).toHaveCount(0);
   const verificationEntry = page.getByRole('textbox', { name: 'TV verification code' });
   await verificationEntry.fill('111111111111');
   await page.getByRole('button', { name: 'Link', exact: true }).click();
@@ -73,7 +74,8 @@ test('owner approves a remote TV for one existing PIN-protected household profil
   const headers = await tv.claim(request);
   const status = await (await request.get('/api/v1/auth/status', { headers })).json();
   expect(status.profile).toBeNull();
-  expect(status.profiles.map((profile: { id: string }) => profile.id)).toEqual([id]);
+  expect(status.password_session).toBe(true);
+  expect(status.profiles.map((profile: { name: string }) => profile.name).sort()).toEqual(['Alex', 'Owner']);
   expect((await request.get('/api/v1/libraries', { headers })).status()).toBe(401);
   expect((await request.post('/api/v1/auth/profile', { headers, data: { id, pin: '1234' } })).status()).toBe(200);
 });
@@ -89,7 +91,7 @@ test('friend accepts an invite in the browser and links a TV to their own profil
   await expect(page).toHaveURL(/\/link$/);
   await startApproval(page);
   await expect(page.getByText('This TV can use only your profile, A friend.')).toBeVisible();
-  await expect(page.getByRole('combobox', { name: /Allow this TV to use/ })).toHaveCount(0);
+  await expect(page.getByRole('combobox')).toHaveCount(0);
   await page.getByRole('textbox', { name: 'TV verification code' }).fill(tv.verification);
   await page.getByRole('button', { name: 'Link', exact: true }).click();
   await expect(page.getByText('Family TV is approved')).toBeVisible();
@@ -97,4 +99,42 @@ test('friend accepts an invite in the browser and links a TV to their own profil
   const status = await (await request.get('/api/v1/auth/status', { headers })).json();
   expect(status.profile.id).toBe(id);
   expect(status.profiles).toEqual([]);
+});
+
+test('scanning a TV QR fills both values and waits for explicit approval', async ({ page }) => {
+  // The QR fixture contains the verification fingerprint of the standard P-256 generator point.
+  const publicKey = '046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296' +
+    '4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5';
+  const seeded = await fetch(fixture + '/fixture', {
+    method: 'POST', body: JSON.stringify({ code, request_id: randomBytes(32).toString('hex'), device: 'Family TV', public_key: publicKey }),
+  });
+  expect(seeded.status).toBe(201);
+  const png = readFileSync(new URL('./fixtures/tv-link-qr.png', import.meta.url)).toString('base64');
+  await page.addInitScript((source) => {
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + source;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d')!;
+      const stream = canvas.captureStream(12);
+      const track = stream.getVideoTracks()[0];
+      const redraw = setInterval(() => {
+        if (track.readyState === 'ended') clearInterval(redraw);
+        else context.drawImage(image, 0, 0);
+      }, 80);
+      return stream;
+    } });
+  }, png);
+  await page.goto('/link');
+  await page.getByRole('button', { name: 'Scan TV QR code' }).click();
+  await expect(page.getByText('Confirm Family TV')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Code', exact: true })).toHaveValue(code);
+  await expect(page.getByRole('textbox', { name: 'TV verification code' })).toHaveValue('B8381D2EF6CE');
+  await expect(page.locator('video')).toHaveCount(0);
+  expect((await fetch(fixture + '/fixture-offer', { method: 'POST', body: JSON.stringify({ code }) })).status).toBe(404);
+  await page.getByRole('button', { name: 'Link', exact: true }).click();
+  await expect(page.getByText('Family TV is approved')).toBeVisible();
 });

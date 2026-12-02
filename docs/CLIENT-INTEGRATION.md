@@ -102,6 +102,14 @@ SHA-256 over the UTF-8 string `arc-device-verification-v1\n` followed by the raw
 The last character in the prefix is a newline byte. The verification value must be calculated
 on the TV. The approving browser asks the person to read it from that TV.
 
+A TV may also display a QR code with the exact text
+`ARC-LINK:1:<eight-character code>:<12 uppercase hexadecimal digits>`, with no spaces or line
+breaks. Scan it from **Link a Device** in the signed-in Arc web app. The scanner fills both
+fields locally, looks up the waiting TV, and waits for the person to approve. Web approvals
+use the household picker for an authorized household session and the current profile for a
+friend session.
+
+
 Poll `POST /v1/pairings/poll` using `request_id` and `poll_secret` in JSON, at the returned
 poll interval. Stop polling on expiry, cancellation or completion. Once an offer arrives,
 the service returns `origin` and `offer_id`. Connect over verified TLS to that exact origin.

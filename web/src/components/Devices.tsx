@@ -2,11 +2,12 @@ import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Globe, Loader2, MonitorSmartphone, Tv } from 'lucide-react';
+import { CheckCircle2, Globe, Loader2, MonitorSmartphone, QrCode, Tv } from 'lucide-react';
 import { api, ApiError, type Device } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import * as fmt from '@/lib/format';
 import { Button } from '@/components/ui/button';
+import { LinkQrScanner } from '@/components/LinkQrScanner';
 import { ToolTokenForm } from '@/components/ToolTokenForm';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ErrorNotice, Page, PageHeader } from '@/components/Page';
@@ -18,24 +19,17 @@ export function LinkDevicePage() {
   const normalized = code.toUpperCase().replace(/[ -]/g, '');
   const shared = normalized.length === 8;
   const [verification, setVerification] = useState('');
-  const [profile, setProfile] = useState('');
+  const [scanning, setScanning] = useState(false);
   const { data: auth } = useAuth();
-  const canChoose = !!auth?.profile?.is_admin && !auth.friend;
-  const profiles = (auth?.profiles ?? []).filter(candidate => !candidate.is_admin);
   const lookup = useMutation({ mutationFn: (value: string) => api.lookupSharedLink(value) });
   const link = useMutation({
-    mutationFn: ({ code: value, verification: fingerprint, profile: target, requestId }: {
-      code: string; verification: string; profile: string; requestId?: string;
-    }) => {
-      if (requestId) {
-        const scope = auth?.friend ? 'friend' : target ? 'profile' : 'household';
-        return api.approveSharedLink({ code: value, verification: fingerprint, request_id: requestId, scope, ...(target ? { profile_id: target } : {}) });
-      }
-      return target ? api.approveProfileLink(value, target) : api.approveLink(value);
-    },
+    mutationFn: ({ code: value, verification: fingerprint, requestId }: {
+      code: string; verification: string; requestId?: string;
+    }) => requestId
+      ? api.approveSharedLink({ code: value, verification: fingerprint, request_id: requestId, scope: auth?.friend ? 'friend' : 'household' })
+      : api.approveLink(value),
   });
   const pending = lookup.isPending || link.isPending;
-  const choose = canChoose && (!shared || !!lookup.data);
   const needsVerification = shared && !!lookup.data;
   const error = lookup.error || link.error;
   const errorCode = error instanceof ApiError ? error.code : undefined;
@@ -44,12 +38,10 @@ export function LinkDevicePage() {
     : errorCode === 'shared_link_unavailable' ? t('devices.sharedUnavailable')
     : errorCode === 'shared_link_expired' ? t('devices.codeExpired')
     : error?.message;
-  const needsProfileChoice = shared && choose && !profile;
-  const target = profile === 'picker' ? '' : profile;
   const reset = () => {
     setCode('');
     setVerification('');
-    setProfile('');
+    setScanning(false);
     lookup.reset();
     link.reset();
   };
@@ -73,22 +65,35 @@ export function LinkDevicePage() {
             className="rounded-2xl bg-surface p-6 ring-1 ring-border"
             onSubmit={(e) => {
               e.preventDefault();
-              if (pending || ![4, 8].includes(normalized.length)) return;
+              if (scanning || pending || ![4, 8].includes(normalized.length)) return;
               if (shared && !lookup.data) {
                 lookup.mutate(normalized);
                 return;
               }
-              if (needsProfileChoice || (needsVerification && verification.replace(/[- ]/g, '').length !== 12)) return;
-              link.mutate({ code: normalized, verification, profile: canChoose ? target : '', requestId: lookup.data?.request_id });
+              if (needsVerification && verification.replace(/[- ]/g, '').length !== 12) return;
+              link.mutate({ code: normalized, verification, requestId: lookup.data?.request_id });
             }}
           >
+            {scanning ? (
+              <LinkQrScanner onClose={() => setScanning(false)} onScan={(pairing) => {
+                setScanning(false);
+                setCode(pairing.code);
+                setVerification(pairing.verification);
+                link.reset();
+                lookup.mutate(pairing.code);
+              }} />
+            ) : !lookup.data && (
+              <Button type="button" variant="secondary" className="mb-4 w-full"
+                disabled={pending} onClick={() => setScanning(true)}>
+                <QrCode /> {t('devices.scanQR')}
+              </Button>
+            )}
             <input
               autoFocus
               value={code}
               onChange={(e) => {
                 setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9 -]/g, '').slice(0, 12));
                 setVerification('');
-                setProfile('');
                 lookup.reset();
                 link.reset();
               }}
@@ -96,7 +101,7 @@ export function LinkDevicePage() {
               aria-label={t("accessSettings:devices.code")}
               autoComplete="off"
               spellCheck={false}
-              disabled={pending}
+              disabled={scanning || pending}
               className="h-16 w-full rounded-xl bg-surface-2/80 text-center font-mono text-2xl tracking-widest ring-1 ring-border outline-none placeholder:text-subtle focus:ring-2 focus:ring-accent"
             />
             {needsVerification && (
@@ -114,28 +119,14 @@ export function LinkDevicePage() {
                 />
               </label>
             )}
-            {choose && (
-              <label className="mt-4 block text-sm">
-                <span className="block font-medium">{t('devices.deviceAccess')}</span>
-                <select
-                  className="mt-2 w-full rounded-lg bg-surface-2 px-3 py-2 ring-1 ring-border"
-                  value={profile || (shared ? '' : 'picker')}
-                  disabled={pending}
-                  onChange={(e) => setProfile(e.target.value)}
-                >
-                  {shared && <option value="" disabled>{t('devices.chooseAccess')}</option>}
-                  <option value="picker">{t('devices.householdPicker')}</option>
-                  {profiles.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
-                </select>
-                <span className="mt-1 block text-muted">
-                  {target ? t('devices.singleProfileAccess') : (!shared || profile === 'picker') && t('devices.householdAccess')}
-                </span>
-              </label>
+            {needsVerification && (
+              <p className="mt-4 text-sm text-muted">{auth?.friend
+                ? t('devices.friendAccess', { name: auth.profile?.name })
+                : t('devices.householdAccess')}</p>
             )}
-            {needsVerification && auth?.friend && <p className="mt-4 text-sm text-muted">{t('devices.friendAccess', { name: auth.profile?.name })}</p>}
             {feedback && <p role="alert" className="mt-3 text-sm text-warning">{feedback}</p>}
             <Button type="submit" variant="primary" size="lg" className="mt-4 w-full"
-              disabled={pending || needsProfileChoice || ![4, 8].includes(normalized.length) || (needsVerification && verification.replace(/[- ]/g, '').length !== 12)}>
+              disabled={scanning || pending || ![4, 8].includes(normalized.length) || (needsVerification && verification.replace(/[- ]/g, '').length !== 12)}>
               {pending && <Loader2 className="animate-spin" />} {shared && !lookup.data ? t('devices.findTV') : t('devices.link')}
             </Button>
           </form>
