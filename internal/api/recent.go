@@ -24,7 +24,7 @@ func seasonPosterURL(seriesID string, season int, art store.SeasonArt) string {
 	base := "/api/series/" + seriesID + "/seasons/" + strconv.Itoa(season) + "/image"
 	switch {
 	case art.Local != "":
-		return base + "?local=" + artwork.Key(art.Local)
+		return base + "?local=" + localArtworkRevision(art.Local)
 	case art.Path != "":
 		return base + "?v=" + artwork.Key(artwork.Source("season", "primary", art.Path))
 	}

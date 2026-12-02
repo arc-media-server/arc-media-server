@@ -508,7 +508,7 @@ func toDTO(it store.Item) itemDTO {
 		path, local := imagePaths(&it, typ)
 		switch {
 		case local != "":
-			d.Images[typ] = base + "/images/" + typ + "?local=" + artwork.Key(local)
+			d.Images[typ] = base + "/images/" + typ + "?local=" + localArtworkRevision(local)
 		case path != "":
 			d.Images[typ] = base + "/images/" + typ + "?v=" + artwork.Key(artwork.Source(it.Kind, typ, path))
 			if full := artwork.FullSource(it.Kind, path); typ == "backdrop" && full != "" {
