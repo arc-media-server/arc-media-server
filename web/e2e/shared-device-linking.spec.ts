@@ -49,6 +49,8 @@ async function television(numeric = false) {
       expect(claimed.server_id).toEqual(expect.any(String));
       expect(claimed.server_id).not.toBe('');
       expect(claimed.local_proxy_ip).toBeUndefined();
+      expect(claimed.lan_tls_pin).toMatch(/^[a-f0-9]{64}$/);
+      expect(claimed.lan_tls_port).toBe(18199);
       return { Authorization: `Bearer ${claimed.token}` };
     },
   };

@@ -6701,6 +6701,8 @@ POST /auth/link/shared/challenge 200
 POST /auth/link/shared/challenge 200 .challenge string
 POST /auth/link/shared/claim
 POST /auth/link/shared/claim 200
+POST /auth/link/shared/claim 200 .lan_tls_pin string
+POST /auth/link/shared/claim 200 .lan_tls_port integer
 POST /auth/link/shared/claim 200 .local_proxy_ip string
 POST /auth/link/shared/claim 200 .server_id string
 POST /auth/link/shared/claim 200 .token string

@@ -344,6 +344,8 @@ type sharedLinkClaimAnswer struct {
 	Token        string `json:"token"`
 	ServerID     string `json:"server_id,omitempty"`
 	LocalProxyIP string `json:"local_proxy_ip,omitempty"`
+	LANTLSPin    string `json:"lan_tls_pin,omitempty"`
+	LANTLSPort   int    `json:"lan_tls_port,omitempty"`
 }
 
 // This is a reachability hint for the app. It still verifies TLS and the server identity.
@@ -433,6 +435,12 @@ func (s *Server) claimSharedLink(w http.ResponseWriter, r *http.Request) {
 	if id, err := s.store.Setting(r.Context(), "server_id"); err == nil && id != "" {
 		answer.ServerID = id
 		answer.LocalProxyIP = sharedLinkProxyIP(r)
+		if s.linkLANPin != "" && s.linkLANPort != nil {
+			if port := s.linkLANPort(); port > 0 && port <= 65535 {
+				answer.LANTLSPin = s.linkLANPin
+				answer.LANTLSPort = port
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, answer)
 }

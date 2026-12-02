@@ -158,6 +158,15 @@ the approved URL’s hostname, port and HTTPS verification. Check that the HTTPS
 Use a credential-free probe. If no route qualifies, keep using the approved public URL.
 A proxy or tunnel without a reachable HTTPS endpoint on the LAN needs the public route.
 
+The pilot can additionally return `lan_tls_pin` and `lan_tls_port`. The pin is the
+hex SHA-256 digest of the server’s TLS public key (SPKI). A linked native app can discover
+Arc on that port, then connect directly over HTTPS. The local certificate is served only
+on the home network for names beneath `arc-lan.invalid`. The app supplies the discovered
+IP directly for its private hostname, checks the name and the stored key, and verifies
+the server ID without credentials before using that route. The public URL still handles
+initial pairing and remains a fallback. No private key, LAN address or LAN pin is sent
+to the hosted linking service.
+
 ## Browse episodes and alternate orders
 
 There are three separate choices: the library provider supplies show details; **file episode

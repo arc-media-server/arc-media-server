@@ -5211,6 +5211,12 @@
       },
       "SharedLinkClaimAnswer": {
         "properties": {
+          "lan_tls_pin": {
+            "type": "string"
+          },
+          "lan_tls_port": {
+            "type": "integer"
+          },
           "local_proxy_ip": {
             "type": "string"
           },
