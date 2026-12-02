@@ -63,6 +63,35 @@ Use kind=series for shows. The response contains items/total/offset. Keep filter
 paging. Fetch `GET /api/v1/items/<returned-item-id>` for details; resolve a series to a movie or
 specific episode before playback. Empty items:[] is normal for an empty or filtered library.
 
+### Friend invitations and Android handoff
+
+The owner creates an invitation on their Arc server. The friend opens the server's
+`/invite/<token>` page, chooses a password, and receives the browser session. In API v1,
+`GET /api/v1/invites/<token>` returns the invited profile name and server display name.
+`POST /api/v1/invites/<token>` with `{"password":"…"}` consumes the invite and sets the
+friend cookie with HTTP 204. An expired, replaced, or consumed invite returns HTTP 404.
+The admin profile list at `GET /api/v1/profiles` includes optional `invite_expires_at`
+in Unix seconds on friends with an outstanding invite. The timestamp remains available
+after expiry and clears when the link is redeemed.
+
+After signup, Arc's web app can prepare a handoff for the signed-in friend.
+
+1. **Prepare.** The same-origin friend browser sends `POST /api/v1/auth/friend-handoff`
+   over HTTPS with its session cookie. HTTP 200 returns `code` and `expires_in`. The code
+   lasts two minutes. Preparing again replaces the previous one for that browser session.
+2. **Open Android.** On an explicit tap, the web app passes the server's HTTPS origin and
+   code to the installed Arc package through an Android Chrome intent. The browser
+   fallback opens the server’s confirmation page. Keep the code out of logs and saved state.
+3. **Claim.** The app sends `POST /api/v1/auth/friend-handoff/claim` with
+   `{"code":"…","device":"Example phone"}` directly to that HTTPS origin. HTTP 200
+   returns `{"token":"…"}` for the named friend device session. Supply the token as a
+   bearer credential on later API calls. A used, replaced, expired, or revoked code
+   returns HTTP 404. Ask the browser to prepare a fresh link if needed.
+
+The prepare call requires a friend’s browser cookie. The claim checks that browser
+session still exists and uses no browser credential. The invite password stays on the
+Arc server. A reverse proxy that terminates TLS must be trusted by Arc and report HTTPS.
+
 ### TV linking
 
 TVs can avoid typing the household password. `POST /api/v1/auth/link` accepts:

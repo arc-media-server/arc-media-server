@@ -26,17 +26,18 @@ type User struct {
 	// Explicit download grant; administrators always have effective permission.
 	AllowDownloads bool `json:"allow_downloads"`
 	// A friend: someone outside the household who signs in with their own name and password.
-	IsFriend     bool   `json:"is_friend"`
-	PasswordHash string `json:"-"`
-	PINHash      string `json:"-"`
-	CreatedAt    int64  `json:"created_at"`
+	IsFriend        bool   `json:"is_friend"`
+	PasswordHash    string `json:"-"`
+	PINHash         string `json:"-"`
+	CreatedAt       int64  `json:"created_at"`
+	InviteExpiresAt int64  `json:"-"`
 }
 
-const userCols = `id, name, is_admin, color, pin_hash <> '', password_hash, pin_hash, created_at, max_age, library_ids, exclude_labels, is_friend, allow_downloads`
+const userCols = `id, name, is_admin, color, pin_hash <> '', password_hash, pin_hash, created_at, max_age, library_ids, exclude_labels, is_friend, allow_downloads, invite_expires`
 
 func scanUser(row interface{ Scan(...any) error }, u *User) error {
 	var libs, labels string
-	if err := row.Scan(&u.ID, &u.Name, &u.IsAdmin, &u.Color, &u.HasPIN, &u.PasswordHash, &u.PINHash, &u.CreatedAt, &u.MaxAge, &libs, &labels, &u.IsFriend, &u.AllowDownloads); err != nil {
+	if err := row.Scan(&u.ID, &u.Name, &u.IsAdmin, &u.Color, &u.HasPIN, &u.PasswordHash, &u.PINHash, &u.CreatedAt, &u.MaxAge, &libs, &labels, &u.IsFriend, &u.AllowDownloads, &u.InviteExpiresAt); err != nil {
 		return err
 	}
 	u.LibraryIDs = parseIDs(libs)

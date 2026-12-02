@@ -2932,6 +2932,83 @@
         ],
         "type": "object"
       },
+      "ManagedProfile": {
+        "properties": {
+          "allow_downloads": {
+            "type": "boolean"
+          },
+          "color": {
+            "type": "string"
+          },
+          "exclude_labels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Labels hidden from this profile; null and an empty array both mean no excluded labels."
+          },
+          "has_pin": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invite_expires_at": {
+            "type": "integer"
+          },
+          "invite_token": {
+            "type": "string"
+          },
+          "is_admin": {
+            "type": "boolean"
+          },
+          "is_friend": {
+            "type": "boolean"
+          },
+          "joined": {
+            "type": "boolean"
+          },
+          "library_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null means all libraries; an empty array means no libraries; otherwise the listed library IDs."
+          },
+          "max_age": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "allow_downloads",
+          "color",
+          "exclude_labels",
+          "has_pin",
+          "id",
+          "is_admin",
+          "library_ids",
+          "max_age",
+          "name"
+        ],
+        "type": "object"
+      },
       "MapStatus": {
         "properties": {
           "error": {
@@ -34833,7 +34910,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Profile"
+                    "$ref": "#/components/schemas/ManagedProfile"
                   },
                   "type": "array"
                 }

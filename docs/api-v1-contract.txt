@@ -4307,6 +4307,7 @@ GET /profiles 200 [].exclude_labels null
 GET /profiles 200 [].exclude_labels[] string
 GET /profiles 200 [].has_pin boolean
 GET /profiles 200 [].id string
+GET /profiles 200 [].invite_expires_at integer
 GET /profiles 200 [].invite_token string
 GET /profiles 200 [].is_admin boolean
 GET /profiles 200 [].is_friend boolean

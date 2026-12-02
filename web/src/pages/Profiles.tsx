@@ -1,11 +1,12 @@
 import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Link2, Loader2, Lock, Pencil, Plus, SlidersHorizontal, Trash2, UserPlus } from 'lucide-react';
 import { api, type Profile, type ProfileColor } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import * as fmt from '@/lib/format';
 import { Avatar, profileColors } from '@/components/Avatar';
 import { ErrorState, Page, PageHeader } from '@/components/Page';
 import { Button } from '@/components/ui/button';
@@ -23,12 +24,27 @@ export function ProfilesPage() {
   const { t } = useTranslation('administration');
   const qc = useQueryClient();
   const profiles = useQuery({ queryKey: ['profiles'], queryFn: api.profiles });
+  const libraries = useLibraries().data;
+  const [now, setNow] = useState(Date.now);
+  const pendingExpiration = profiles.data?.reduce((next, p) => {
+    const expires = (p.invite_expires_at ?? 0) * 1000;
+    return p.is_friend && !p.joined && expires > now ? Math.min(next, expires) : next;
+  }, Infinity);
+  useEffect(() => {
+    if (pendingExpiration === undefined || !Number.isFinite(pendingExpiration)) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, pendingExpiration - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [pendingExpiration]);
   const [editing, setEditing] = useState<Profile | 'new' | 'friend' | null>(null);
   // A friend's invite link to show.
   const [link, setLink] = useState<FriendInvite | null>(null);
   const reinvite = useMutation({
     mutationFn: (p: Profile) => api.reinvite(p.id),
-    onSuccess: (r, p) => setLink({ name: p.name, library_ids: p.library_ids, token: r.invite_token }),
+    onSuccess: (r, p) => {
+      setNow(Date.now());
+      void qc.invalidateQueries({ queryKey: ['profiles'] });
+      setLink({ name: p.name, library_ids: p.library_ids, token: r.invite_token });
+    },
   });
   const [removing, setRemoving] = useState<Profile | null>(null);
   const [home, setHome] = useState<HomeTarget | null>(null);
@@ -100,33 +116,45 @@ export function ProfilesPage() {
           {profiles.data && !profiles.data.some((p) => p.is_friend) && (
             <p className="px-4 py-3.5 text-sm text-muted">{t("administration:profiles.noFriendsYetAdd")}</p>
           )}
-          {profiles.data?.filter((p) => p.is_friend).map((p) => (
-            <div key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <Avatar name={p.name} color={p.color} className="size-10 shrink-0 text-base" />
-              <div className="min-w-0 basis-[calc(100%-4rem)] sm:basis-0 flex-1">
-                <p className="break-words text-sm font-semibold">{p.name}</p>
-                <p className="break-words text-xs text-subtle">
-                  {[p.joined ? t('administration:profiles.joined') : t('administration:profiles.invited'), p.library_ids ? libraryCount(p.library_ids.length) : t('administration:profiles.allLibraries'), p.max_age > 0 && limitLabel(p.max_age)]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
+          {profiles.data?.filter((p) => p.is_friend).map((p) => {
+            const expires = p.invite_expires_at ? new Date(p.invite_expires_at * 1000) : null;
+            const expired = expires !== null && expires.getTime() <= now;
+            const status = p.joined ? t('profiles.joined')
+              : expired ? t('profiles.inviteExpired')
+              : t('profiles.invitePending');
+            const shareNames = p.library_ids && libraries?.filter((library) => p.library_ids?.includes(library.id));
+            const share = p.library_ids === null ? t('profiles.allLibraries')
+              : shareNames ? shareNames.map((library) => library.name).join(', ') || libraryCount(0)
+              : libraryCount(p.library_ids.length);
+            return (
+              <div key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <Avatar name={p.name} color={p.color} className="size-10 shrink-0 text-base" />
+                <div className="min-w-0 basis-[calc(100%-4rem)] sm:basis-0 flex-1">
+                  <p className="break-words text-sm font-semibold">{p.name}</p>
+                  <p className="break-words text-xs text-subtle">
+                    {[status, share, p.max_age > 0 && limitLabel(p.max_age)].filter(Boolean).join(' · ')}
+                  </p>
+                  {!p.joined && expires && !expired && (
+                    <p className="text-xs text-subtle">{t('profiles.inviteExpires', { date: fmt.dateTime(expires.toISOString()) })}</p>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={reinvite.isPending}
+                  onClick={() => reinvite.mutate(p)}
+                  title={p.joined ? t("administration:profiles.aNewLinkLets") : t("administration:profiles.aNewInviteLink")}
+                >
+                  <Link2 /> {p.joined ? t('profiles.resetPassword') : expired ? t('profiles.newInviteLink') : t('profiles.replaceInviteLink')}
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => setEditing(p)}>
+                  <Pencil /> {t("administration:profiles.edit")}</Button>
+                <Button variant="ghost" size="icon" aria-label={t('administration:profiles.removeName', { name: p.name })} title={t("administration:profiles.removeFriend")} onClick={() => setRemoving(p)}>
+                  <Trash2 />
+                </Button>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={reinvite.isPending}
-                onClick={() => reinvite.mutate(p)}
-                title={p.joined ? t("administration:profiles.aNewLinkLets") : t("administration:profiles.aNewInviteLink")}
-              >
-                <Link2 /> {p.joined ? t("administration:profiles.resetPassword") : t("administration:profiles.inviteLink")}
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => setEditing(p)}>
-                <Pencil /> {t("administration:profiles.edit")}</Button>
-              <Button variant="ghost" size="icon" aria-label={t('administration:profiles.removeName', { name: p.name })} title={t("administration:profiles.removeFriend")} onClick={() => setRemoving(p)}>
-                <Trash2 />
-              </Button>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
