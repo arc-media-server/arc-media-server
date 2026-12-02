@@ -124,7 +124,7 @@ func (s *Server) paletteImage(ctx context.Context, it *store.Item, typ, path, lo
 	base := "/api/v1/items/" + url.PathEscape(it.ID) + "/images/" + typ
 	if local != "" {
 		if f, err := os.Open(local); err == nil {
-			return f, base + "?local=" + artwork.Key(local), nil
+			return f, base + "?local=" + localArtworkRevision(local), nil
 		}
 	}
 	if uploaded || path == "" || s.artwork == nil {

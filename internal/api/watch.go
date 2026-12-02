@@ -201,13 +201,14 @@ func (s *Server) episodeDTO(ep store.Item, series *store.Item, positions map[str
 		d.SeriesTitle = series.Title
 		// The series' backdrop, for an episode with no still of its own or whose still would be a
 		// spoiler.
-		if b := toDTO(*series).Images["backdrop"]; b != "" {
+		seriesImages := toDTO(*series).Images
+		if b := seriesImages["backdrop"]; b != "" {
 			d.Images["series_backdrop"] = b
 		}
-		if l := toDTO(*series).Images["logo"]; l != "" {
+		if l := seriesImages["logo"]; l != "" {
 			d.Images["series_logo"] = l
 		}
-		d.Images["series_primary"] = "/api/items/" + series.ID + "/images/primary"
+		d.Images["series_primary"] = cmp.Or(seriesImages["primary"], "/api/items/"+series.ID+"/images/primary")
 	}
 	if p, ok := positions[ep.ID]; ok {
 		season, number := p[0], p[1]
