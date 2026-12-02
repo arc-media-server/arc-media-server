@@ -1411,13 +1411,14 @@ export const api = {
   artwork: (id: string) => request<ArtworkChoices>('GET', `/api/items/${id}/artwork`),
   editSeason: (seriesId: string, season: number, orderingId: number | undefined, edit: { name?: string; overview?: string; locked_fields?: string[] }) =>
     request<void>('PATCH', `/api/series/${seriesId}/seasons/${season}${orderingId ? `?ordering=${orderingId}` : ''}`, edit),
-  seasonArt: (seriesId: string) => request<{ seasons: SeasonArt[] }>('GET', `/api/series/${seriesId}/season-art`),
-  seasonArtwork: (seriesId: string, season: number) =>
-    request<{ posters: ArtworkImage[] }>('GET', `/api/series/${seriesId}/seasons/${season}/artwork`),
-  chooseSeasonArtwork: (seriesId: string, season: number, path: string | null) =>
-    request<{ seasons: SeasonArt[] }>('PUT', `/api/series/${seriesId}/seasons/${season}/artwork`, { path }),
-  uploadSeasonArtwork: async (seriesId: string, season: number, file: File) => {
-    const res = await fetch(`/api/series/${seriesId}/seasons/${season}/artwork`, { method: 'POST', body: file });
+  seasonArt: (seriesId: string, orderingId?: number) =>
+    request<{ seasons: SeasonArt[] }>('GET', `/api/series/${seriesId}/season-art${query({ ordering: orderingId })}`),
+  seasonArtwork: (seriesId: string, season: number, orderingId?: number) =>
+    request<{ posters: ArtworkImage[] }>('GET', `/api/series/${seriesId}/seasons/${season}/artwork${query({ ordering: orderingId })}`),
+  chooseSeasonArtwork: (seriesId: string, season: number, path: string | null, orderingId?: number) =>
+    request<{ seasons: SeasonArt[] }>('PUT', `/api/series/${seriesId}/seasons/${season}/artwork${query({ ordering: orderingId })}`, { path }),
+  uploadSeasonArtwork: async (seriesId: string, season: number, file: File, orderingId?: number) => {
+    const res = await fetch(`/api/series/${seriesId}/seasons/${season}/artwork${query({ ordering: orderingId })}`, { method: 'POST', body: file });
     if (!res.ok) throw new ApiError((await res.json().catch(() => ({}))).error ?? res.statusText, res.status);
     return (await res.json()) as { seasons: SeasonArt[] };
   },

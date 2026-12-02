@@ -7,12 +7,12 @@ import (
 	"strings"
 )
 
-// SeasonArt is a season's poster: the provider's path, a poster file next to the media, and one
-// the user chose (a provider path or an upload), which wins.
+// SeasonArt is what an aired season has for a poster: the provider's path and a poster file next
+// to the media, which wins. Posters chosen by hand are kept per episode order
+// (OrderingSeasonPosters).
 type SeasonArt struct {
-	Path   string
-	Local  string
-	Chosen string
+	Path  string
+	Local string
 }
 
 // SetSeasonPosters replaces a show's provider season posters (season number -> TMDB path).
@@ -73,32 +73,10 @@ func (s *Store) setSeasonArt(ctx context.Context, seriesID, col string, values m
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM season_art WHERE series_id = ? AND poster_path = '' AND local_poster = '' AND chosen_path = ''`, seriesID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM season_art WHERE series_id = ? AND poster_path = '' AND local_poster = ''`, seriesID); err != nil {
 		return err
 	}
 	return tx.Commit()
-}
-
-// SetSeasonChosen sets the poster the user chose for a season ("" to go back to automatic) and
-// returns the one it replaces.
-func (s *Store) SetSeasonChosen(ctx context.Context, seriesID string, season int, path string) (old string, err error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return "", err
-	}
-	defer tx.Rollback()
-	err = tx.QueryRowContext(ctx, `SELECT chosen_path FROM season_art WHERE series_id = ? AND season_number = ?`, seriesID, season).Scan(&old)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return "", err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO season_art (series_id, season_number, chosen_path) VALUES (?, ?, ?)
-		ON CONFLICT (series_id, season_number) DO UPDATE SET chosen_path = excluded.chosen_path`, seriesID, season, path); err != nil {
-		return "", err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM season_art WHERE series_id = ? AND poster_path = '' AND local_poster = '' AND chosen_path = ''`, seriesID); err != nil {
-		return "", err
-	}
-	return old, tx.Commit()
 }
 
 // SeasonPosters returns a show's season posters by season number.
@@ -116,7 +94,7 @@ func (s *Store) SeasonPostersBySeries(ctx context.Context, seriesIDs []string) (
 			args[i] = id
 			out[id] = map[int]SeasonArt{}
 		}
-		rows, err := s.db.QueryContext(ctx, `SELECT series_id, season_number, poster_path, local_poster, chosen_path
+		rows, err := s.db.QueryContext(ctx, `SELECT series_id, season_number, poster_path, local_poster
 			FROM season_art WHERE series_id IN (`+placeholders(len(ids))+`)`, args...)
 		if err != nil {
 			return nil, err
@@ -125,7 +103,7 @@ func (s *Store) SeasonPostersBySeries(ctx context.Context, seriesIDs []string) (
 			var id string
 			var n int
 			var a SeasonArt
-			if err := rows.Scan(&id, &n, &a.Path, &a.Local, &a.Chosen); err != nil {
+			if err := rows.Scan(&id, &n, &a.Path, &a.Local); err != nil {
 				rows.Close()
 				return nil, err
 			}
@@ -173,4 +151,73 @@ func recentEpisodesQuery(libraryID int64, acc Access, limit int) (string, []any)
 	args = append(args, limit, libraryID)
 	args = append(args, accessArgs...)
 	return q, args
+}
+
+// OrderingSeasonPosters returns the posters chosen by hand for episode orders' seasons (ordering id
+// -> season number -> a provider path or an upload).
+func (s *Store) OrderingSeasonPosters(ctx context.Context, orderingIDs []int64) (map[int64]map[int]string, error) {
+	out := make(map[int64]map[int]string, len(orderingIDs))
+	for ids := range chunks(orderingIDs, 100) {
+		args := make([]any, len(ids))
+		for i, id := range ids {
+			args[i] = id
+			out[id] = map[int]string{}
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT ordering_id, season_number, chosen_path FROM ordering_season_art
+			WHERE ordering_id IN (`+placeholders(len(ids))+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id int64
+			var n int
+			var path string
+			if err := rows.Scan(&id, &n, &path); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[id][n] = path
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// SetOrderingSeasonChosen sets the poster chosen for a season of an episode order ("" to go back to
+// automatic) and returns the one it replaces.
+func (s *Store) SetOrderingSeasonChosen(ctx context.Context, orderingID int64, season int, path string) (old string, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	err = tx.QueryRowContext(ctx, `SELECT chosen_path FROM ordering_season_art WHERE ordering_id = ? AND season_number = ?`, orderingID, season).Scan(&old)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	if path == "" {
+		_, err = tx.ExecContext(ctx, `DELETE FROM ordering_season_art WHERE ordering_id = ? AND season_number = ?`, orderingID, season)
+	} else {
+		_, err = tx.ExecContext(ctx, `INSERT INTO ordering_season_art (ordering_id, season_number, chosen_path) VALUES (?, ?, ?)
+			ON CONFLICT (ordering_id, season_number) DO UPDATE SET chosen_path = excluded.chosen_path`, orderingID, season, path)
+	}
+	if err != nil {
+		return "", err
+	}
+	// Posters chosen before episode orders kept their own can be shared by both aired orders: an
+	// upload still in use isn't the caller's to remove.
+	if old != "" {
+		var users int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM ordering_season_art WHERE chosen_path = ?`, old).Scan(&users); err != nil {
+			return "", err
+		}
+		if users > 0 {
+			old = ""
+		}
+	}
+	return old, tx.Commit()
 }

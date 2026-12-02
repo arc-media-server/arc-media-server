@@ -57,7 +57,7 @@ func TestSeriesDisplayOrdersMatchesSingleSeries(t *testing.T) {
 		check(err)
 		entries, err := st.DisplayEntries(ctx, orderID)
 		check(err)
-		want[id] = SeriesDisplayOrder{Source: order.Source, Entries: entries}
+		want[id] = SeriesDisplayOrder{OrderingID: orderID, Source: order.Source, Entries: entries}
 	}
 	got, err := st.SeriesDisplayOrders(ctx, ids)
 	check(err)

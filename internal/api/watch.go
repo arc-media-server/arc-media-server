@@ -333,24 +333,32 @@ func (s *Server) homeDTOsWithContexts(r *http.Request, entries []homeEntry, cont
 	if err := contexts.preload(parents); err != nil {
 		return nil, err
 	}
-	var aired []string
-	posters := seasonPosterCache{}
+	// Season posters for every show in one batch: its aired season art and the posters chosen for
+	// its order. Working out an order that isn't aired reads that show's episodes.
+	var shows []string
+	var orders []int64
+	seen := map[string]bool{}
 	for _, id := range parents {
-		if _, ok := posters[id]; ok {
-			continue
+		if c := contexts.cached[id]; !seen[id] && c.series != nil && c.orderingID != 0 {
+			shows = append(shows, id)
+			orders = append(orders, c.orderingID)
 		}
-		posters[id] = nil
-		source := contexts.cached[id].source
-		if source == "tmdb_aired" || source == "tvdb_aired" {
-			aired = append(aired, id)
-		}
+		seen[id] = true
 	}
-	art, err := s.store.SeasonPostersBySeries(r.Context(), aired)
+	art, err := s.store.SeasonPostersBySeries(r.Context(), shows)
 	if err != nil {
 		return nil, err
 	}
-	for id, seasons := range art {
-		posters[id] = seasons
+	chosen, err := s.store.OrderingSeasonPosters(r.Context(), orders)
+	if err != nil {
+		return nil, err
+	}
+	posters := seasonPosterCache{}
+	for _, id := range shows {
+		c := contexts.cached[id]
+		if posters[id], err = s.seasonPostersWith(r.Context(), id, c.orderingID, c.source, art[id], chosen[c.orderingID]); err != nil {
+			return nil, err
+		}
 	}
 	return s.homeDTOsWith(r, entries, contexts, posters, func(items []*itemDTO) error {
 		return s.fillUserData(r, items)

@@ -88,6 +88,20 @@ WHERE kind = 'episode' AND metadata_state = 'matched'
     CHECK (bound_profile_id IS NULL OR user_id IS NULL OR user_id = bound_profile_id)`,
 		`CREATE INDEX sessions_bound_profile ON sessions (bound_profile_id) WHERE bound_profile_id IS NOT NULL`,
 	}},
+	{version: "0081_ordering_season_art", statements: []string{
+		`CREATE TABLE ordering_season_art (
+    ordering_id BIGINT NOT NULL REFERENCES orderings(id) ON DELETE CASCADE,
+    season_number BIGINT NOT NULL,
+    chosen_path TEXT NOT NULL,
+    PRIMARY KEY (ordering_id, season_number)
+)`,
+		`INSERT INTO ordering_season_art (ordering_id, season_number, chosen_path)
+SELECT o.id, a.season_number, a.chosen_path FROM season_art a JOIN orderings o ON o.series_id = a.series_id
+WHERE a.chosen_path <> '' AND (o.source IN ('tmdb_aired', 'tvdb_aired') OR NOT EXISTS (
+    SELECT 1 FROM orderings x WHERE x.series_id = a.series_id AND x.source IN ('tmdb_aired', 'tvdb_aired')))`,
+		`DELETE FROM season_art WHERE poster_path = '' AND local_poster = ''`,
+		`ALTER TABLE season_art DROP COLUMN chosen_path`,
+	}},
 }
 
 type postgresSchema struct {

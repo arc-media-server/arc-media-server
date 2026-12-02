@@ -24,9 +24,6 @@ func TestUnchangedLocalAssetsDoNotWaitForWriter(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := st.SetSeasonChosen(ctx, id, 1, "chosen"); err != nil {
-		t.Fatal(err)
-	}
 	tx, err := st.db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -52,8 +49,8 @@ func TestUnchangedLocalAssetsDoNotWaitForWriter(t *testing.T) {
 		t.Fatalf("changed assets lost: %+v %v", item, err)
 	}
 	art, err := st.SeasonPosters(ctx, id)
-	if err != nil || art[1].Local != "" || art[1].Chosen != "chosen" {
-		t.Fatalf("chosen season art lost: %+v %v", art, err)
+	if err != nil || art[1].Local != "" {
+		t.Fatalf("season poster file kept: %+v %v", art, err)
 	}
 }
 

@@ -9,7 +9,9 @@ type episodeContext struct {
 	series    *store.Item
 	positions map[string][2]int
 	entries   []store.OrderingEntry
-	source    string
+	// The display order's id and source, when read in a batch (preload).
+	orderingID int64
+	source     string
 }
 
 // episodeContexts is request-local: reuse one parent/order lookup per series without
@@ -69,7 +71,7 @@ func (c *episodeContexts) preload(ids []string) error {
 		found := episodeContext{}
 		if item, ok := series[id]; ok {
 			order := orders[id]
-			found = episodeContext{series: &item, positions: entryPositions(order.Entries), entries: order.Entries, source: order.Source}
+			found = episodeContext{series: &item, positions: entryPositions(order.Entries), entries: order.Entries, orderingID: order.OrderingID, source: order.Source}
 		}
 		c.cached[id] = found
 	}

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronLeft, RotateCcw, Upload } from 'lucide-react';
+import { Check, RotateCcw, Upload } from 'lucide-react';
 import { api, type ArtworkChoices, type ArtworkImage, type ArtworkType, type Item } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -142,69 +142,18 @@ function Tile({ type, src, selected, title, onClick }: { type: ArtworkType; src:
   );
 }
 
-/** Saves a season poster change. */
-export function applySeasonArtwork(seriesId: string, season: number, change: ArtworkChange) {
-  if ('file' in change) return api.uploadSeasonArtwork(seriesId, season, change.file);
-  return api.chooseSeasonArtwork(seriesId, season, 'path' in change ? change.path : null);
-}
-
-/**
- * A show's aired seasons with their posters; pick one to choose its poster from TMDB's, upload
- * one, or go back to automatic. Changes wait for the Edit dialog's Save.
- */
-export function SeasonPostersPanel({
-  item,
-  changes,
-  onChange,
-}: {
-  item: Item;
-  changes: Record<number, ArtworkChange>;
-  onChange: (season: number, change: ArtworkChange | undefined) => void;
-}) {
-  const { t } = useTranslation('metadata');
-  const seasons = useQuery({ queryKey: ['artwork', item.id, 'seasons'], queryFn: () => api.seasonArt(item.id) });
-  const [open, setOpen] = useState<number | null>(null);
-  const season = seasons.data?.seasons.find((s) => s.season_number === open);
-
-  if (season) {
-    return (
-      <div>
-        <button type="button" onClick={() => setOpen(null)} className="mb-3 flex items-center gap-1 text-[13px] font-medium text-muted hover:text-foreground">
-          <ChevronLeft className="size-4" /> {t("metadata:chooseArtwork.allSeasons")}</button>
-        <SeasonPicker item={item} season={season} change={changes[season.season_number]} onChange={(c) => onChange(season.season_number, c)} />
-      </div>
-    );
-  }
-  return (
-    <div>
-      <p className="mb-4 text-[13px] text-muted">{t("metadata:chooseArtwork.seasonPostersShowOn")}</p>
-      {seasons.error && <p className="text-sm text-warning">{seasons.error.message}</p>}
-      {!seasons.data && !seasons.error && <div className="h-64 animate-pulse rounded-2xl bg-surface-2" />}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3 pb-2">
-        {seasons.data?.seasons.map((s) => {
-          const c = changes[s.season_number];
-          return (
-            <button key={s.season_number} type="button" onClick={() => setOpen(s.season_number)} className="group text-left">
-              <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-surface-2 ring-1 ring-border transition-all group-hover:-translate-y-0.5 group-hover:ring-2 group-hover:ring-accent/60">
-                <SeasonPosterThumb seriesId={item.id} season={s.season_number} image={s.image} change={c} />
-                {c && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-accent shadow" aria-label={t("metadata:chooseArtwork.changed")} />}
-              </div>
-              <p className="mt-1.5 truncate text-[13px] font-medium">{s.name}</p>
-              <p className="text-xs text-subtle">{c ? t("metadata:chooseArtwork.changed2") : s.chosen ? t("metadata:chooseArtwork.chosen") : s.local ? t("metadata:chooseArtwork.fromFolder") : s.image ? t("metadata:chooseArtwork.automatic") : t("metadata:chooseArtwork.noneYet")}</p>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
+/** Saves a season poster change, for a season of the given episode order (the one shown if none). */
+export function applySeasonArtwork(seriesId: string, season: number, change: ArtworkChange, orderingId?: number) {
+  if ('file' in change) return api.uploadSeasonArtwork(seriesId, season, change.file, orderingId);
+  return api.chooseSeasonArtwork(seriesId, season, 'path' in change ? change.path : null, orderingId);
 }
 
 /** A season's poster tile image: a pending change if there is one, else the poster in use. */
-export function SeasonPosterThumb({ seriesId, season, image, change }: { seriesId: string; season: number; image?: string; change?: ArtworkChange }) {
+export function SeasonPosterThumb({ seriesId, orderingId, season, image, change }: { seriesId: string; orderingId?: number; season: number; image?: string; change?: ArtworkChange }) {
   const { t } = useTranslation('metadata');
   const src = change ? ('file' in change ? change.preview : undefined) : image;
   if (src) return <img src={src} alt="" loading="lazy" className="size-full object-cover" />;
-  if (change && 'path' in change) return <PendingThumb seriesId={seriesId} season={season} path={change.path} />;
+  if (change && 'path' in change) return <PendingThumb seriesId={seriesId} orderingId={orderingId} season={season} path={change.path} />;
   return (
     <span className="flex size-full items-center justify-center p-2 text-center text-xs text-subtle">
       {change && 'automatic' in change ? t("metadata:chooseArtwork.automatic") : t("metadata:chooseArtwork.showPoster")}
@@ -213,19 +162,22 @@ export function SeasonPosterThumb({ seriesId, season, image, change }: { seriesI
 }
 
 /** The thumbnail of a TMDB poster picked for a season, looked up from the season's choices. */
-function PendingThumb({ seriesId, season, path }: { seriesId: string; season: number; path: string }) {
-  const choices = useQuery({ queryKey: ['artwork', seriesId, 'season', season], queryFn: () => api.seasonArtwork(seriesId, season) });
+function PendingThumb({ seriesId, orderingId, season, path }: { seriesId: string; orderingId?: number; season: number; path: string }) {
+  const choices = useQuery({ queryKey: ['artwork', seriesId, 'season', orderingId, season], queryFn: () => api.seasonArtwork(seriesId, season, orderingId) });
   const img = choices.data?.posters.find((p) => p.path === path);
   return img ? <img src={img.thumb} alt="" className="size-full object-cover" /> : null;
 }
 
 export function SeasonPicker({
   item,
+  orderingId,
   season,
   change,
   onChange,
 }: {
   item: Item;
+  /** The episode order the season belongs to. */
+  orderingId?: number;
   season: { season_number: number; name: string; chosen: boolean; local: boolean };
   change?: ArtworkChange;
   onChange: (change: ArtworkChange | undefined) => void;
@@ -233,8 +185,8 @@ export function SeasonPicker({
   const { t } = useTranslation('metadata');
   const file = useRef<HTMLInputElement>(null);
   const choices = useQuery({
-    queryKey: ['artwork', item.id, 'season', season.season_number],
-    queryFn: () => api.seasonArtwork(item.id, season.season_number),
+    queryKey: ['artwork', item.id, 'season', orderingId, season.season_number],
+    queryFn: () => api.seasonArtwork(item.id, season.season_number, orderingId),
   });
   const posters: ArtworkImage[] | undefined = choices.data?.posters;
   const selected = change && 'path' in change ? change.path : undefined;
