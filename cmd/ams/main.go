@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -713,8 +714,22 @@ func runWithStore(ctx context.Context, dataDir, legacyConfig string, log *slog.L
 			databaseSettings = &databaseEditor{dir: dataDir, activeDSN: choice.DSN, saved: choice, store: st, log: log}
 		}
 	}
+	linkServiceURL := os.Getenv("AMS_LINK_SERVICE_URL")
+	var lanIdentity *remote.LANIdentity
+	var lanTLSPin string
+	if linkServiceURL != "" {
+		lanIdentity, err = remote.LoadLANIdentity(dataDir)
+		if err != nil {
+			log.Warn("direct device linking LAN identity unavailable")
+		} else {
+			lanTLSPin = lanIdentity.Pin
+		}
+	}
+	listenerTLS := func() *tls.Config { return lanIdentity.TLSConfig(remoteAccess.Certs.Config()) }
 	handler := api.New(api.Deps{
-		LinkServiceURL:   os.Getenv("AMS_LINK_SERVICE_URL"),
+		LinkServiceURL:   linkServiceURL,
+		LinkLANPin:       lanTLSPin,
+		LinkLANPort:      func() int { return listenPort(readSettings()) },
 		LinkNumericPilot: os.Getenv("AMS_LINK_NUMERIC_PILOT") == "true",
 		DatabaseSettings: databaseSettings,
 		Downloads:        downloadManager,
@@ -790,7 +805,7 @@ func runWithStore(ctx context.Context, dataDir, legacyConfig string, log *slog.L
 		srv.RegisterOnShutdown(func() { close(closing) })
 		served := make(chan error, 1)
 		servingListener := ln
-		if !workers.Go("HTTP listener", func() { served <- srv.Serve(remote.Listener(servingListener, remoteAccess.Certs.Config)) }) {
+		if !workers.Go("HTTP listener", func() { served <- srv.Serve(remote.Listener(servingListener, listenerTLS)) }) {
 			_ = servingListener.Close()
 			return nil
 		}
