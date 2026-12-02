@@ -4,7 +4,7 @@ name: Docker image
 
 on:
   push:
-    branches: [develop, codex/shared-link-pilot]
+    branches: [develop, device-linking]
     paths-ignore:
       - '**.md'
       - 'docs/api-v1-contract.txt'
@@ -30,7 +30,7 @@ on:
 
 concurrency:
   group: arc-image-${{ github.ref }}-${{ github.event_name }}-${{ inputs.full_verification || false }}
-  cancel-in-progress: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/codex/shared-link-pilot') }}
+  cancel-in-progress: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/device-linking') }}
 
 permissions:
   contents: read
@@ -214,7 +214,7 @@ jobs:
           test -n "$IMAGE"
           test -n "$DIGEST"
           case "$GITHUB_REF" in
-            refs/heads/codex/shared-link-pilot)
+            refs/heads/device-linking)
               tags=(--tag "$IMAGE:linking-pilot-$REVISION" --tag "$IMAGE:linking-pilot")
               ;;
             *)

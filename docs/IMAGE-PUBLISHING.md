@@ -29,7 +29,7 @@ requires a new release PR. Pull requests open without automatic Actions jobs.
 
 ## Shared TV linking pilot
 
-The `codex/shared-link-pilot` branch publishes a multi-architecture image at
+The `device-linking` branch publishes a multi-architecture image at
 `ghcr.io/arc-media-server/arc-media-server:linking-pilot` and an immutable
 `:linking-pilot-<full commit SHA>` tag. Code pushes and manual **Docker image** runs on this
 branch publish only these pilot tags. The settings for the existing pilot still apply.
