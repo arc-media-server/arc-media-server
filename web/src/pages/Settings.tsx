@@ -14,7 +14,7 @@ import { useAuth, useIsAdmin } from '@/lib/auth';
 import { autoProfile, setAutoProfile } from '@/lib/launch';
 import { usePrefs, useUpdatePrefs } from '@/lib/home';
 import { ErrorState, ErrorNotice, Page, PageHeader } from '@/components/Page';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { ImportDialog } from '@/components/ImportDialog';
 import { ImportSyncStatus, useImportSync } from '@/components/ImportSync';
@@ -506,6 +506,9 @@ function ServerSettings() {
           </Section>
 
           <Section sectionKey="Sign-in" title={t("serverSettings:settings.signIn")} hint={t("serverSettings:settings.awayFromHomeThe")}>
+            <Row label={t('administration:profiles.friends')} description={t('administration:profiles.shareLibrariesWithSomeone')}>
+              <Link to="/profiles?invite=friend" className={buttonVariants({ size: 'sm' })}>{t('administration:profiles.addFriend')}</Link>
+            </Row>
             <ToggleRow
               setting="local_bypass" label={t("serverSettings:settings.skipThePasswordAt")}
               description={t("serverSettings:settings.atHomePeopleJust")}
