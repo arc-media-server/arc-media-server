@@ -14,7 +14,7 @@ function show(stage, message) {
 function reset(message = "Ready to create a link code.") {
   pairing?.controller.abort();
   pairing = undefined;
-  for (const id of ["code", "verification", "origin", "profile-heading", "profiles", "library-list"]) {
+  for (const id of ["code", "origin", "profile-heading", "profiles", "library-list"]) {
     byID(id).textContent = "";
   }
   byID("pin").value = "";
@@ -136,23 +136,28 @@ byID("start").addEventListener("submit", async (event) => {
   event.submitter.disabled = true;
   show("start", "Creating a pairing code…");
   try {
-    const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
-    current.privateKey = keys.privateKey;
-    const publicKey = await crypto.subtle.exportKey("raw", keys.publicKey);
-    const fingerprint = getHex(await crypto.subtle.digest("SHA-256", verificationInput(publicKey))).slice(0, 12);
-    const start = await request(current, pairingAPI + "start", {
-      body: { device: byID("device").value.trim(), public_key: getHex(publicKey) },
-    });
+    let start;
+    let expectedCode;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+      current.privateKey = keys.privateKey;
+      const publicKey = await crypto.subtle.exportKey("raw", keys.publicKey);
+      const fingerprint = getHex(await crypto.subtle.digest("SHA-256", verificationInput(publicKey))).slice(0, 12);
+      expectedCode = String(Number.parseInt(fingerprint, 16) % 100_000_000).padStart(8, "0");
+      start = await request(current, pairingAPI + "start", {
+        body: { device: byID("device").value.trim(), public_key: getHex(publicKey), format: "numeric" },
+      });
+      if (start.status !== 409) break;
+    }
     if (!start.ok) throw new Error("Could not start linking. Check the device name or try again shortly.");
     const { code, request_id, poll_secret, interval, expires_in } = start.data ?? {};
-    if (!/^[2-9A-HJ-NP-Z]{8}$/.test(code) || !hexID.test(request_id) || !hexID.test(poll_secret) ||
+    if (code !== expectedCode || !hexID.test(request_id) || !hexID.test(poll_secret) ||
         !Number.isInteger(interval) || interval < 1 || !Number.isInteger(expires_in) || expires_in < 1 || expires_in > 300) {
       throw new Error("The linking service returned an invalid code.");
     }
     current.requestID = request_id;
     current.pollSecret = poll_secret;
     byID("code").textContent = code.slice(0, 4) + "–" + code.slice(4);
-    byID("verification").textContent = fingerprint.toUpperCase().match(/.{4}/g).join("–");
     show("codes", "Waiting for approval.");
     await waitForOffer(current, interval * 1000, Date.now() + expires_in * 1000);
   } catch (error) {

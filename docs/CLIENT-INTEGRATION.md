@@ -102,10 +102,20 @@ SHA-256 over the UTF-8 string `arc-device-verification-v1\n` followed by the raw
 The last character in the prefix is a newline byte. The verification value must be calculated
 on the TV. The approving browser asks the person to read it from that TV.
 
+The isolated numeric pilot sends `format: "numeric"` with the usual start request. It derives
+its eight decimal digits by taking the first six bytes of the same SHA-256 digest as an
+unsigned big-endian integer, reducing modulo 100,000,000 and padding with leading zeroes.
+The client checks that the service returns that code. A collision returns HTTP 409 and the
+client can generate a fresh key and repeat the start request. Arc checks all eight digits
+against the looked-up key, and the approver still confirms the device explicitly. Numeric
+manual approval uses an empty `verification` value and requires `AMS_LINK_NUMERIC_PILOT=true`.
+An eight-digit numeric code provides about 27 bits of verification and is for staging.
+
 A TV may also display a QR code with the exact text
 `ARC-LINK:1:<eight-character code>:<12 uppercase hexadecimal digits>`, with no spaces or line
-breaks. Scan it from **Link a Device** in the signed-in Arc web app. The scanner fills both
-fields locally, looks up the waiting TV, and waits for the person to approve. Web approvals
+breaks. Scan it from **Link a Device** in the signed-in Arc web app. The scanner reads both
+values locally, looks up the waiting TV, and waits for the person to approve. It submits the
+full fingerprint even when the TV displays only the numeric code. Web approvals
 use the household picker for an authorized household session and the current profile for a
 friend session.
 

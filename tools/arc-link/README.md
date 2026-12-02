@@ -77,7 +77,8 @@ memory for the lifetime of the page.
 For a remote pilot, use an isolated staging Worker, an isolated D1 database, and an Arc staging
 instance with the shared web approval API. Give Arc a public HTTPS hostname under **Settings →
 Access & devices → Remote access**, and set the server's `AMS_LINK_SERVICE_URL` to the staging
-Worker origin. Serve the pilot on the Worker origin so it can reach `/v1/pairings/*` directly.
+Worker origin. Also set `AMS_LINK_NUMERIC_PILOT=true` on the Arc server to accept manual
+eight-digit codes. Serve the pilot on the Worker origin so it can reach `/v1/pairings/*` directly.
 The Arc calls use its versioned bearer API and omit cookies across origins. Arc needs a trusted
 TLS certificate on the advertised hostname for a regular browser.
 
@@ -122,11 +123,11 @@ hostname for the direct claim, including when the Worker is running locally.
 
 1. Open the pilot from the test device's browser. For the remote check, use mobile data or a
    different network from the Arc server. Select **Start linking**.
-2. For household access, enter both codes while signed in as Arc's owner. Choose one
-   non-admin household profile with a PIN. Confirm the server address on the test page,
-   unlock the profile, and check that only its library access is shown.
+2. For household access, enter the eight-digit code while signed in as Arc's owner, check the
+   device name and select **Link**. Confirm the server address on the test page, choose a household
+   profile and enter its PIN if prompted. Check that only its library access is shown.
 3. For a friend, create a fresh invite in staging. Accept it in another browser and choose
-   **Link a TV**. Enter the new codes and approve as the friend. The test page should show
+   **Link a TV**. Enter the new code and approve as the friend. The test page should show
    that friend directly, with that friend's library access.
 4. Select **Sign out test device** after each run. If a tab closes before sign-out, the staging
    owner can revoke that device in **Settings → Access & devices → Devices**.

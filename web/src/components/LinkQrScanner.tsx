@@ -8,7 +8,7 @@ export interface LinkQr {
 }
 
 function parseLinkQr(value: string): LinkQr | null {
-  const match = /^ARC-LINK:1:([2-9A-HJ-NP-Z]{8}):([A-F0-9]{12})$/.exec(value);
+  const match = /^ARC-LINK:1:([2-9A-HJ-NP-Z]{8}|[0-9]{8}):([A-F0-9]{12})$/.exec(value);
   return match ? { code: match[1], verification: match[2] } : null;
 }
 
