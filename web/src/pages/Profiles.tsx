@@ -182,6 +182,7 @@ function isPrivateInviteHost(hostname: string) {
 function InviteLinkDialog({ link, onClose }: { link: FriendInvite; onClose: () => void }) {
   const { t } = useTranslation('administration');
   const [copied, setCopied] = useState(false);
+  const [useAppLink, setUseAppLink] = useState(false);
   const linkInput = useRef<HTMLInputElement>(null);
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings, staleTime: 0 });
   const remote = useQuery({ queryKey: ['remote', 'friend-invite'], queryFn: api.remote, staleTime: 0, retry: false });
@@ -191,8 +192,11 @@ function InviteLinkDialog({ link, onClose }: { link: FriendInvite; onClose: () =
   const advertised = parseInviteOrigin(settings.data?.public_url) ?? outside;
   const address = advertised ?? new URL(window.location.origin);
   const origin = address.origin;
-  const url = `${origin}/invite/${link.token}`;
+  const directLink = `${origin}/invite/${link.token}`;
   const privateOrigin = isPrivateInviteHost(address.hostname);
+  const canUseAppLink = !privateOrigin && address.protocol === 'https:' && address.hostname !== 'app.arcmediaserver.org';
+  const usingAppLink = canUseAppLink && useAppLink;
+  const url = usingAppLink ? `https://app.arcmediaserver.org/invite#${encodeURIComponent(directLink)}` : directLink;
   const canCheck = !privateOrigin && remote.data?.enabled && outside?.origin === origin;
   const checked = check.variables === origin ? check.data : undefined;
   const shared = libraries.data?.filter((library) => link.library_ids?.includes(library.id));
@@ -239,6 +243,14 @@ function InviteLinkDialog({ link, onClose }: { link: FriendInvite; onClose: () =
                   {copied ? <Check /> : <Copy />} {copied ? t('profiles.copied') : t('profiles.copy')}
                 </Button>
               </div>
+              {canUseAppLink && (
+                <Button size="sm" variant="ghost" aria-pressed={usingAppLink} onClick={() => {
+                  setUseAppLink(!usingAppLink);
+                  setCopied(false);
+                }}>
+                  {t('profiles.androidInviteLink')}
+                </Button>
+              )}
               {canCheck ? (
                 <div className="space-y-2">
                   <Button size="sm" variant="secondary" disabled={check.isPending} onClick={() => check.mutate(origin)}>

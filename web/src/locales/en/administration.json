@@ -19,6 +19,7 @@
     "aNewInviteLink": "A new invite link (the old one stops working)",
     "resetPassword": "Reset Password",
     "inviteLink": "Invite Link",
+    "androidInviteLink": "Use Android app link",
     "removeFriend": "Remove friend",
     "remove": "Remove",
     "theirWatchHistoryAnd": "Their watch history and Continue Watching are deleted. This can't be undone, except by restoring a backup.",

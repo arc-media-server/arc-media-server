@@ -82,6 +82,15 @@ test('friend invite shows shared libraries and checks the address before sending
   await expect(invite.getByRole('status')).toContainText('Test it from outside your network');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const original = new URL(await link.inputValue());
+  const appLinkButton = invite.getByRole('button', { name: 'Use Android app link' });
+  await appLinkButton.click();
+  const appLink = new URL(await link.inputValue());
+  expect(appLink.origin + appLink.pathname).toBe('https://app.arcmediaserver.org/invite');
+  expect(appLink.search).toBe('');
+  expect(decodeURIComponent(appLink.hash.slice(1))).toBe(original.href);
+  await expect(appLinkButton).toHaveAttribute('aria-pressed', 'true');
+  await appLinkButton.click();
+  await expect(link).toHaveValue(original.href);
   await invite.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -96,5 +105,6 @@ test('friend invite shows shared libraries and checks the address before sending
   await page.getByRole('button', { name: 'Invite Link', exact: true }).click();
   await expect(link).toHaveValue(/^http:\/\/127\.0\.0\.1:18199\/invite\/[^/]+$/);
   await expect(invite.getByText(/This link uses a private network address/)).toBeVisible();
+  await expect(appLinkButton).toHaveCount(0);
   await expect(invite.getByRole('button', { name: 'Check address', exact: true })).toHaveCount(0);
 });
