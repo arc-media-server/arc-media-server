@@ -198,6 +198,8 @@ func TestDownloadMigrationPreservesExistingSQLiteStateAndSafetyBackup(t *testing
 	// Reconstruct the preceding SQLite schema in a disposable fixture, keeping real profile,
 	// session, library/item/file rows rather than testing only an empty installation.
 	for _, query := range []string{
+		`DROP TABLE ordering_season_art`,
+		`ALTER TABLE season_art ADD COLUMN chosen_path TEXT NOT NULL DEFAULT ''`,
 		`DROP INDEX sessions_bound_profile`,
 		`ALTER TABLE sessions DROP COLUMN bound_profile_id`,
 		`DROP INDEX items_episode_refresh_retry`,

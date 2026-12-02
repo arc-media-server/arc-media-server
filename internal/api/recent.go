@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -18,14 +19,10 @@ import (
 	"ams/internal/store"
 )
 
-// seasonPosterURL is the link to a season's poster, or "" if it has none.
+// seasonPosterURL is the link to an aired season's automatic poster, or "" if it has none.
 func seasonPosterURL(seriesID string, season int, art store.SeasonArt) string {
 	base := "/api/series/" + seriesID + "/seasons/" + strconv.Itoa(season) + "/image"
 	switch {
-	case strings.HasPrefix(art.Chosen, metadata.UploadPrefix):
-		return base + "?v=" + artwork.Key(art.Chosen)
-	case art.Chosen != "":
-		return base + "?v=" + artwork.Key(artwork.Source("season", "primary", art.Chosen))
 	case art.Local != "":
 		return base + "?local=" + artwork.Key(art.Local)
 	case art.Path != "":
@@ -34,8 +31,9 @@ func seasonPosterURL(seriesID string, season int, art store.SeasonArt) string {
 	return ""
 }
 
-// seasonImage: GET /api/series/{id}/seasons/{n}/image is a season's poster: the file in the show's
-// folder if there is one, otherwise the provider's.
+// seasonImage: GET /api/series/{id}/seasons/{n}/image is an aired season's automatic poster: the
+// file in the show's folder if there is one, otherwise the provider's. With ?ordering= it's the
+// poster chosen for a season of that episode order.
 func (s *Server) seasonImage(w http.ResponseWriter, r *http.Request) {
 	series, ok := s.itemFromPath(w, r)
 	if !ok {
@@ -46,16 +44,34 @@ func (s *Server) seasonImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid season number")
 		return
 	}
-	posters, err := s.store.SeasonPosters(r.Context(), series.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	art := posters[n]
-	if name, ok := strings.CutPrefix(art.Chosen, metadata.UploadPrefix); ok {
-		art.Local = filepath.Join(s.uploadsDir, filepath.Base(name))
-	} else if art.Chosen != "" {
-		art.Local, art.Path = "", art.Chosen
+	var art store.SeasonArt
+	if oid, _ := strconv.ParseInt(r.URL.Query().Get("ordering"), 10, 64); oid != 0 {
+		o, err := s.store.GetOrdering(r.Context(), oid)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if o == nil || o.SeriesID != series.ID {
+			writeError(w, http.StatusNotFound, "no image")
+			return
+		}
+		chosen, err := s.store.OrderingSeasonPosters(r.Context(), []int64{oid})
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if name, ok := strings.CutPrefix(chosen[oid][n], metadata.UploadPrefix); ok {
+			art.Local = filepath.Join(s.uploadsDir, filepath.Base(name))
+		} else {
+			art.Path = chosen[oid][n]
+		}
+	} else {
+		posters, err := s.store.SeasonPosters(r.Context(), series.ID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		art = posters[n]
 	}
 	if art.Local != "" {
 		if f, err := os.Open(art.Local); err == nil {
@@ -77,11 +93,146 @@ func (s *Server) seasonImage(w http.ResponseWriter, r *http.Request) {
 // Episodes added within this long of the newest in a group go into the same card.
 const recentGroupWindow = 24 * 3600
 
-// seasonPostersFor returns a show's season posters when the profile shows it in an aired order,
-// whose seasons are the ones the posters are for; none for other orders (an anime's "cours"
-// season 3 isn't the provider's season 3).
-func (s *Server) seasonPostersFor(r *http.Request, series *store.Item) (map[int]store.SeasonArt, error) {
-	ctx := r.Context()
+// airedOrder reports whether an episode order is a provider's aired order. Season posters belong
+// to the aired seasons, which both aired orders number alike.
+func airedOrder(source string) bool { return source == "tmdb_aired" || source == "tvdb_aired" }
+
+// seasonPoster is the poster a season shows in one episode order.
+type seasonPoster struct {
+	URL string
+	// Chosen by hand, and whether it's a poster file in the show's folder.
+	Chosen, Local bool
+}
+
+// orderingSeasonPosterURL links the poster chosen for a season of an episode order.
+func orderingSeasonPosterURL(seriesID string, orderingID int64, season int, path string) string {
+	key := artwork.Key(path)
+	if !strings.HasPrefix(path, metadata.UploadPrefix) {
+		key = artwork.Key(artwork.Source("season", "primary", path))
+	}
+	return "/api/series/" + seriesID + "/seasons/" + strconv.Itoa(season) + "/image?ordering=" +
+		strconv.FormatInt(orderingID, 10) + "&v=" + key
+}
+
+// seasonPosters returns a show's season posters in an episode order, by that order's season
+// numbers (none when it has no order yet).
+func (s *Server) seasonPosters(ctx context.Context, series *store.Item, o *store.Ordering) (map[int]seasonPoster, error) {
+	if o == nil {
+		return map[int]seasonPoster{}, nil
+	}
+	art, err := s.store.SeasonPosters(ctx, series.ID)
+	if err != nil {
+		return nil, err
+	}
+	chosen, err := s.store.OrderingSeasonPosters(ctx, []int64{o.ID})
+	if err != nil {
+		return nil, err
+	}
+	return s.seasonPostersWith(ctx, series.ID, o.ID, o.Source, art, chosen[o.ID])
+}
+
+// seasonPostersWith works out the posters of an episode order's seasons from the show's aired
+// season art and the posters chosen for the order. A season shows the poster chosen for it, else
+// an automatic one: the provider's or folder's poster of the aired season, which in an order that
+// isn't aired (DVD, absolute, an episode group, a custom order) is the aired season most of its
+// episodes come from, so an anime's third cour shows its own season's poster rather than aired
+// season 3's.
+func (s *Server) seasonPostersWith(ctx context.Context, seriesID string, orderingID int64, source string, art map[int]store.SeasonArt, chosen map[int]string) (map[int]seasonPoster, error) {
+	out := map[int]seasonPoster{}
+	if airedOrder(source) {
+		// The aired orders number seasons as the providers' season art does.
+		for n, a := range art {
+			if u := seasonPosterURL(seriesID, n, a); u != "" {
+				out[n] = seasonPoster{URL: u, Local: a.Local != ""}
+			}
+		}
+	} else if len(art) > 0 {
+		sources, err := s.airedSeasonsOf(ctx, seriesID, orderingID)
+		if err != nil {
+			return nil, err
+		}
+		for n, aired := range sources {
+			for _, a := range aired {
+				if u := seasonPosterURL(seriesID, a, art[a]); u != "" {
+					out[n] = seasonPoster{URL: u}
+					break
+				}
+			}
+		}
+	}
+	for n, path := range chosen {
+		out[n] = seasonPoster{URL: orderingSeasonPosterURL(seriesID, orderingID, n, path), Chosen: true}
+	}
+	return out, nil
+}
+
+// airedSeasonsOf lists, for each season of an episode order, the aired seasons its episodes come
+// from: most episodes first, specials after the others when tied. Empty when the show has no
+// aired order to compare with.
+func (s *Server) airedSeasonsOf(ctx context.Context, seriesID string, orderingID int64) (map[int][]int, error) {
+	orderings, err := s.store.ListOrderings(ctx, seriesID)
+	if err != nil {
+		return nil, err
+	}
+	var airedID int64
+	for _, src := range []string{"tmdb_aired", "tvdb_aired"} {
+		for _, o := range orderings {
+			if o.Source == src && airedID == 0 {
+				airedID = o.ID
+			}
+		}
+	}
+	out := map[int][]int{}
+	if airedID == 0 {
+		return out, nil
+	}
+	airedEntries, err := s.store.OrderingEntries(ctx, airedID)
+	if err != nil {
+		return nil, err
+	}
+	airedOf := map[string]int{}
+	for _, e := range airedEntries {
+		if _, ok := airedOf[e.EpisodeID]; !ok {
+			airedOf[e.EpisodeID] = e.Season
+		}
+	}
+	entries, err := s.store.DisplayEntries(ctx, orderingID)
+	if err != nil {
+		return nil, err
+	}
+	votes := map[int]map[int]int{}
+	vote := func(season, aired int) {
+		if votes[season] == nil {
+			votes[season] = map[int]int{}
+		}
+		votes[season][aired]++
+	}
+	for _, e := range entries {
+		aired, ok := airedOf[e.EpisodeID]
+		if !ok {
+			continue
+		}
+		// An inline special is shown inside another season but keeps its own number too.
+		vote(e.GroupSeason, aired)
+		if e.Season != e.GroupSeason {
+			vote(e.Season, aired)
+		}
+	}
+	for season, counts := range votes {
+		list := make([]int, 0, len(counts))
+		for aired := range counts {
+			list = append(list, aired)
+		}
+		slices.SortFunc(list, func(a, b int) int {
+			return cmp.Or(cmp.Compare(counts[b], counts[a]), cmp.Compare(seasonSortKey(a), seasonSortKey(b)))
+		})
+		out[season] = list
+	}
+	return out, nil
+}
+
+// displayOrder is the episode order a show is shown in, or nil if it has none yet.
+func (s *Server) displayOrder(ctx context.Context, series *store.Item) (*store.Ordering, error) {
 	lib, err := s.store.GetLibrary(ctx, series.LibraryID)
 	if err != nil || lib == nil {
 		return nil, err
@@ -90,15 +241,20 @@ func (s *Server) seasonPostersFor(r *http.Request, series *store.Item) (map[int]
 	if err != nil || oid == 0 {
 		return nil, err
 	}
-	o, err := s.store.GetOrdering(ctx, oid)
-	if err != nil || o == nil || (o.Source != "tmdb_aired" && o.Source != "tvdb_aired") {
+	return s.store.GetOrdering(ctx, oid)
+}
+
+// seasonPostersFor returns a show's season posters in the order it's shown in.
+func (s *Server) seasonPostersFor(r *http.Request, series *store.Item) (map[int]seasonPoster, error) {
+	o, err := s.displayOrder(r.Context(), series)
+	if err != nil || o == nil {
 		return nil, err
 	}
-	return s.store.SeasonPosters(ctx, series.ID)
+	return s.seasonPosters(r.Context(), series, o)
 }
 
 // seasonPosterCache remembers shows' season posters while a list of episodes is built.
-type seasonPosterCache map[string]map[int]store.SeasonArt
+type seasonPosterCache map[string]map[int]seasonPoster
 
 // withSeasonPoster adds an episode's season poster, when its season has one, as
 // images["season_primary"].
@@ -114,7 +270,7 @@ func (s *Server) withSeasonPoster(r *http.Request, d *itemDTO, series *store.Ite
 		}
 		cache[series.ID] = art
 	}
-	if u := seasonPosterURL(series.ID, *d.SeasonNumber, art[*d.SeasonNumber]); u != "" {
+	if u := art[*d.SeasonNumber].URL; u != "" {
 		d.Images["season_primary"] = u
 	}
 	return nil
@@ -216,7 +372,7 @@ func (s *Server) recentlyAddedShows(w http.ResponseWriter, r *http.Request) {
 				}
 				posters[g.series.ID] = art
 			}
-			c.SeasonPoster = seasonPosterURL(g.series.ID, *g.season, art[*g.season])
+			c.SeasonPoster = art[*g.season].URL
 		default:
 			c.Type, c.Item = "episode", s.episodeDTO(first, g.series, g.positions)
 			if err := s.withSeasonPoster(r, &c.Item, g.series, posters); err != nil {
@@ -246,60 +402,85 @@ type seasonArtDTO struct {
 	Local  bool `json:"local"`
 }
 
-// seasonArtList: GET /api/series/{id}/season-art lists a show's seasons (in aired order, which
-// season posters belong to) with the poster each uses.
+// seasonArtList: GET /api/series/{id}/season-art lists the seasons of the episode order a show is
+// shown in (or ?ordering=<id>) with the poster each uses.
 func (s *Server) seasonArtList(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	series, _, ok := s.seriesFromPath(w, r)
+	series, o, ok := s.seasonArtOrder(w, r)
 	if !ok {
 		return
 	}
-	orderings, err := s.store.ListOrderings(ctx, series.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	var oid int64
-	for _, src := range []string{"tmdb_aired", "tvdb_aired"} {
-		for _, o := range orderings {
-			if o.Source == src && oid == 0 {
-				oid = o.ID
-			}
-		}
-	}
-	names := map[int]string{}
-	if oid != 0 {
-		if names, err = s.store.OrderingSeasons(ctx, oid); err != nil {
-			s.fail(w, err)
-			return
-		}
-	}
-	art, err := s.store.SeasonPosters(ctx, series.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	for n := range art {
-		if _, ok := names[n]; !ok {
-			names[n] = ""
-		}
-	}
 	out := []seasonArtDTO{}
-	for n, name := range names {
-		if name == "" {
-			name = "Season " + strconv.Itoa(n)
-			if n == 0 {
-				name = "Specials"
-			}
+	if o == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"seasons": out})
+		return
+	}
+	entries, err := s.store.DisplayEntries(ctx, o.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	details, err := s.store.SeasonDetails(ctx, o.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	posters, err := s.seasonPosters(ctx, series, o)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	seen := map[int]bool{}
+	for _, e := range entries {
+		if n := e.GroupSeason; !seen[n] {
+			seen[n] = true
+			p := posters[n]
+			out = append(out, seasonArtDTO{SeasonNumber: n, Name: seasonArtName(n, details[n].Name), Image: p.URL, Chosen: p.Chosen, Local: p.Local})
 		}
-		a := art[n]
-		out = append(out, seasonArtDTO{SeasonNumber: n, Name: name, Image: seasonPosterURL(series.ID, n, a), Chosen: a.Chosen != "", Local: a.Local != ""})
 	}
 	// Specials last, as on the show's page.
 	slices.SortFunc(out, func(a, b seasonArtDTO) int {
 		return cmp.Compare(seasonSortKey(a.SeasonNumber), seasonSortKey(b.SeasonNumber))
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"seasons": out})
+}
+
+func seasonArtName(n int, name string) string {
+	switch {
+	case name != "":
+		return name
+	case n == 0:
+		return "Specials"
+	}
+	return "Season " + strconv.Itoa(n)
+}
+
+// seasonArtOrder reads a show and the episode order its season posters are edited in: ?ordering=
+// when given, else the order it's shown in (nil when it has none yet).
+func (s *Server) seasonArtOrder(w http.ResponseWriter, r *http.Request) (*store.Item, *store.Ordering, bool) {
+	series, _, ok := s.seriesFromPath(w, r)
+	if !ok {
+		return nil, nil, false
+	}
+	oid, _ := strconv.ParseInt(r.URL.Query().Get("ordering"), 10, 64)
+	if oid == 0 {
+		o, err := s.displayOrder(r.Context(), series)
+		if err != nil {
+			s.fail(w, err)
+			return nil, nil, false
+		}
+		return series, o, true
+	}
+	o, err := s.store.GetOrdering(r.Context(), oid)
+	if err != nil {
+		s.fail(w, err)
+		return nil, nil, false
+	}
+	if o == nil || o.SeriesID != series.ID {
+		writeError(w, http.StatusNotFound, "ordering not found")
+		return nil, nil, false
+	}
+	return series, o, true
 }
 
 func seasonSortKey(n int) int {
@@ -309,40 +490,69 @@ func seasonSortKey(n int) int {
 	return n
 }
 
-// seasonFromPath reads a show and a season number from the request.
-func (s *Server) seasonFromPath(w http.ResponseWriter, r *http.Request) (*store.Item, int, bool) {
-	series, _, ok := s.seriesFromPath(w, r)
-	if !ok {
-		return nil, 0, false
-	}
+// seasonFromPath reads a show, the episode order (as seasonArtOrder) and a season number from the
+// request.
+func (s *Server) seasonFromPath(w http.ResponseWriter, r *http.Request) (*store.Item, *store.Ordering, int, bool) {
 	n, err := strconv.Atoi(r.PathValue("n"))
 	if err != nil || n < 0 {
 		writeError(w, http.StatusBadRequest, "invalid season number")
-		return nil, 0, false
+		return nil, nil, 0, false
 	}
-	return series, n, true
+	series, o, ok := s.seasonArtOrder(w, r)
+	if !ok {
+		return nil, nil, 0, false
+	}
+	if o == nil {
+		writeError(w, http.StatusNotFound, "this show has no episode order yet")
+		return nil, nil, 0, false
+	}
+	return series, o, n, true
 }
 
 // seasonArtwork: GET /api/series/{id}/seasons/{n}/artwork lists the posters TMDB has for a season.
+// For a season of an order that isn't aired, they're the posters of the aired seasons its episodes
+// come from, most episodes first. It takes ?ordering=, as the other season artwork endpoints do.
 func (s *Server) seasonArtwork(w http.ResponseWriter, r *http.Request) {
-	series, n, ok := s.seasonFromPath(w, r)
+	series, o, n, ok := s.seasonFromPath(w, r)
 	if !ok {
 		return
 	}
-	posters, err := s.scanner.SeasonImages(r.Context(), series, n)
-	if errors.Is(err, scanner.ErrNoProvider) {
-		posters = []metadata.Image{}
-	} else if err != nil {
-		writeError(w, http.StatusBadGateway, "couldn't get artwork from TMDB: "+err.Error())
-		return
+	aired := []int{n}
+	if !airedOrder(o.Source) {
+		sources, err := s.airedSeasonsOf(r.Context(), series.ID, o.ID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		aired = sources[n]
+		if len(aired) > 3 {
+			aired = aired[:3]
+		}
+	}
+	posters := []metadata.Image{}
+	seen := map[string]bool{}
+	for _, a := range aired {
+		list, err := s.scanner.SeasonImages(r.Context(), series, a)
+		if errors.Is(err, scanner.ErrNoProvider) {
+			break
+		} else if err != nil {
+			writeError(w, http.StatusBadGateway, "couldn't get artwork from TMDB: "+err.Error())
+			return
+		}
+		for _, img := range list {
+			if !seen[img.Path] {
+				seen[img.Path] = true
+				posters = append(posters, img)
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"posters": posters})
 }
 
 // chooseSeasonArtwork: PUT /api/series/{id}/seasons/{n}/artwork {"path": "/abc.jpg"} uses a TMDB
-// poster for a season; a null path goes back to automatic.
+// poster for a season of an episode order; a null path goes back to automatic.
 func (s *Server) chooseSeasonArtwork(w http.ResponseWriter, r *http.Request) {
-	series, n, ok := s.seasonFromPath(w, r)
+	_, o, n, ok := s.seasonFromPath(w, r)
 	if !ok {
 		return
 	}
@@ -357,25 +567,25 @@ func (s *Server) chooseSeasonArtwork(w http.ResponseWriter, r *http.Request) {
 	if body.Path != nil {
 		path = *body.Path
 	}
-	s.setSeasonChosen(w, r, series, n, path)
+	s.setSeasonChosen(w, r, o, n, path)
 }
 
 // uploadSeasonArtwork: POST /api/series/{id}/seasons/{n}/artwork with an image as the body uses it
 // as the season's poster.
 func (s *Server) uploadSeasonArtwork(w http.ResponseWriter, r *http.Request) {
-	series, n, ok := s.seasonFromPath(w, r)
+	series, o, n, ok := s.seasonFromPath(w, r)
 	if !ok {
 		return
 	}
-	path, ok := s.saveUpload(w, r, series.ID+"-season"+strconv.Itoa(n))
+	path, ok := s.saveUpload(w, r, series.ID+"-order"+strconv.FormatInt(o.ID, 10)+"-season"+strconv.Itoa(n))
 	if !ok {
 		return
 	}
-	s.setSeasonChosen(w, r, series, n, path)
+	s.setSeasonChosen(w, r, o, n, path)
 }
 
-func (s *Server) setSeasonChosen(w http.ResponseWriter, r *http.Request, series *store.Item, n int, path string) {
-	old, err := s.store.SetSeasonChosen(r.Context(), series.ID, n, path)
+func (s *Server) setSeasonChosen(w http.ResponseWriter, r *http.Request, o *store.Ordering, n int, path string) {
+	old, err := s.store.SetOrderingSeasonChosen(r.Context(), o.ID, n, path)
 	if err != nil {
 		s.removeUpload(path)
 		s.fail(w, err)

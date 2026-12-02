@@ -2,9 +2,9 @@ import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
-import { api, type Item, type Ordering, type Season, type SeasonArt, type SeasonsResponse } from '@/lib/api';
+import { api, type Item, type Season, type SeasonArt, type SeasonsResponse } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { SeasonPicker, SeasonPosterThumb, SeasonPostersPanel, type ArtworkChange } from '@/components/ChooseArtwork';
+import { SeasonPicker, SeasonPosterThumb, type ArtworkChange } from '@/components/ChooseArtwork';
 import { LockToggle } from '@/components/EditDetails';
 import { inputClass } from '@/components/ui/field';
 
@@ -12,11 +12,6 @@ type SeasonField = 'name' | 'overview';
 
 /** A season's name and summary as edited, waiting for the Edit dialog's Save. */
 export type SeasonText = { name: string; overview: string; locked: SeasonField[] };
-
-/** Season posters belong to the aired seasons, so they can only be changed in an aired order. */
-export function isAiredOrder(ordering?: Ordering | null) {
-  return ordering?.source === 'tmdb_aired' || ordering?.source === 'tvdb_aired';
-}
 
 /** The fields to send for a season's edit, or nothing when it matches what's saved. */
 export function seasonEdit(season: Season, text: SeasonText) {
@@ -27,9 +22,9 @@ export function seasonEdit(season: Season, text: SeasonText) {
 }
 
 /**
- * The Edit dialog's Seasons tab: pick a season to change its name and summary in the episode
- * order being viewed (locked once edited, so refreshes keep them) and, in aired orders, its
- * poster. In other orders the aired seasons' posters are listed underneath.
+ * The Edit dialog's Seasons tab: pick a season of the episode order being viewed to change its
+ * name and summary (locked once edited, so refreshes keep them) and its poster. Each order keeps
+ * its own season posters; Home and Recently Added show the ones of the order the show uses.
  */
 export function SeasonsPanel({
   item,
@@ -50,53 +45,46 @@ export function SeasonsPanel({
   onText: (season: number, text: SeasonText | undefined) => void;
 }) {
   const { t } = useTranslation('details');
-  const aired = isAiredOrder(view?.ordering);
-  const posters = useQuery({ queryKey: ['artwork', item.id, 'seasons'], queryFn: () => api.seasonArt(item.id), enabled: aired });
+  const orderingId = view?.ordering?.id;
+  const posters = useQuery({ queryKey: ['artwork', item.id, 'seasons', orderingId], queryFn: () => api.seasonArt(item.id, orderingId), enabled: !!view });
   const [open, setOpen] = useState<number | null>(null);
   const season = view?.seasons.find((s) => s.season_number === open);
   const posterOf = (n: number): SeasonArt | undefined => posters.data?.seasons.find((s) => s.season_number === n);
 
   if (season) {
-    const poster = aired ? posterOf(season.season_number) : undefined;
+    const poster = posterOf(season.season_number);
     return (
       <div>
         <button type="button" onClick={() => setOpen(null)} className="mb-3 flex items-center gap-1 text-[13px] font-medium text-muted hover:text-foreground">
           <ChevronLeft className="size-4" /> {t('details:editSeasons.allSeasons')}</button>
         <SeasonTextFields season={season} text={text[season.season_number]} onChange={(v) => onText(season.season_number, v)} />
-        {aired && (
-          <div className="mt-6 border-t border-border pt-5">
-            <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t('details:editSeasons.poster')}</h3>
-            <SeasonPicker
-              item={item}
-              season={{ season_number: season.season_number, name: season.name, chosen: poster?.chosen ?? false, local: poster?.local ?? false }}
-              change={art[season.season_number]}
-              onChange={(c) => onArt(season.season_number, c)}
-            />
-          </div>
-        )}
+        <div className="mt-6 border-t border-border pt-5">
+          <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t('details:editSeasons.poster')}</h3>
+          <SeasonPicker
+            item={item}
+            orderingId={orderingId}
+            season={{ season_number: season.season_number, name: season.name, chosen: poster?.chosen ?? false, local: poster?.local ?? false }}
+            change={art[season.season_number]}
+            onChange={(c) => onArt(season.season_number, c)}
+          />
+        </div>
       </div>
     );
   }
   return (
     <div>
       <p className="mb-4 text-[13px] text-muted">
-        {aired
-          ? t('details:editSeasons.pickAired', { order: view?.ordering?.name })
-          : t('details:editSeasons.pick', { order: view?.ordering?.name })}
+        {t('details:editSeasons.pick', { order: view?.ordering?.name })}
       </p>
       {error && <p className="text-sm text-warning">{error.message}</p>}
       {!view && !error && <div className="h-64 animate-pulse rounded-2xl bg-surface-2" />}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3 pb-2">
         {view?.seasons.map((s) => {
-          const changed = !!text[s.season_number] || (aired && !!art[s.season_number]);
+          const changed = !!text[s.season_number] || !!art[s.season_number];
           return (
             <button key={s.season_number} type="button" onClick={() => setOpen(s.season_number)} className="group text-left">
               <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-surface-2 ring-1 ring-border transition-all group-hover:-translate-y-0.5 group-hover:ring-2 group-hover:ring-accent/60">
-                {aired ? (
-                  <SeasonPosterThumb seriesId={item.id} season={s.season_number} image={posterOf(s.season_number)?.image ?? s.poster} change={art[s.season_number]} />
-                ) : s.poster ? (
-                  <img src={s.poster} alt="" loading="lazy" className="size-full object-cover" />
-                ) : null}
+                <SeasonPosterThumb seriesId={item.id} orderingId={orderingId} season={s.season_number} image={posterOf(s.season_number)?.image ?? s.poster} change={art[s.season_number]} />
                 {changed && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-accent shadow" aria-label={t('details:editSeasons.changed')} />}
               </div>
               <p className="mt-1.5 truncate text-[13px] font-medium">{text[s.season_number]?.name.trim() || s.name}</p>
@@ -107,12 +95,6 @@ export function SeasonsPanel({
           );
         })}
       </div>
-      {view && !aired && (
-        <div className="mt-6 border-t border-border pt-5">
-          <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t('details:editSeasons.airedPosters')}</h3>
-          <SeasonPostersPanel item={item} changes={art} onChange={onArt} />
-        </div>
-      )}
     </div>
   );
 }

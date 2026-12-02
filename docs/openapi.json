@@ -37096,7 +37096,7 @@
     },
     "/series/{id}/season-art": {
       "get": {
-        "description": "Lists a show's seasons (in aired order, which season posters belong to) with the poster each uses.\n\nWho may call it: **admin**.",
+        "description": "Lists the seasons of the episode order a show is shown in (or ?ordering=<id>) with the poster each uses.\n\nWho may call it: **admin**.",
         "operationId": "seasonArtList",
         "parameters": [
           {
@@ -37105,6 +37105,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Ordering ID; zero/omitted uses the current display ordering. Must belong to the requested series.",
+            "in": "query",
+            "name": "ordering",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -37236,7 +37247,7 @@
             }
           }
         },
-        "summary": "Lists a show's seasons",
+        "summary": "Lists the seasons of the episode order a show is shown in",
         "tags": [
           "Series"
         ],
@@ -37620,7 +37631,7 @@
     },
     "/series/{id}/seasons/{n}/artwork": {
       "get": {
-        "description": "Lists the posters TMDB has for a season.\n\nWho may call it: **admin**.",
+        "description": "Lists the posters TMDB has for a season. For a season of an order that isn't aired, they're the posters of the aired seasons its episodes come from, most episodes first. It takes ?ordering=, as the other season artwork endpoints do.\n\nWho may call it: **admin**.",
         "operationId": "seasonArtwork",
         "parameters": [
           {
@@ -37637,6 +37648,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Ordering ID; zero/omitted uses the current display ordering. Must belong to the requested series.",
+            "in": "query",
+            "name": "ordering",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -37810,6 +37832,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Ordering ID; zero/omitted uses the current display ordering. Must belong to the requested series.",
+            "in": "query",
+            "name": "ordering",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -38015,7 +38048,7 @@
         "x-arc-access": "admin"
       },
       "put": {
-        "description": "{\"path\": \"/abc.jpg\"} uses a TMDB poster for a season; a null path goes back to automatic.\n\nWho may call it: **admin**.",
+        "description": "{\"path\": \"/abc.jpg\"} uses a TMDB poster for a season of an episode order; a null path goes back to automatic.\n\nWho may call it: **admin**.",
         "operationId": "chooseSeasonArtwork",
         "parameters": [
           {
@@ -38032,6 +38065,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Ordering ID; zero/omitted uses the current display ordering. Must belong to the requested series.",
+            "in": "query",
+            "name": "ordering",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -38198,7 +38242,7 @@
             }
           }
         },
-        "summary": "Uses a TMDB poster for a season; a null path goes back to automatic",
+        "summary": "Uses a TMDB poster for a season of an episode order; a null path goes back to automatic",
         "tags": [
           "Series"
         ],
@@ -38207,7 +38251,7 @@
     },
     "/series/{id}/seasons/{n}/image": {
       "get": {
-        "description": "Is a season's poster: the file in the show's folder if there is one, otherwise the provider's.\n\nWho may call it: **profile**.",
+        "description": "Is an aired season's automatic poster: the file in the show's folder if there is one, otherwise the provider's. With ?ordering= it's the poster chosen for a season of that episode order.\n\nWho may call it: **profile**.",
         "operationId": "seasonImage",
         "parameters": [
           {
@@ -38234,6 +38278,17 @@
             "schema": {
               "format": "int64",
               "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Ordering ID; zero/omitted uses the current display ordering. Must belong to the requested series.",
+            "in": "query",
+            "name": "ordering",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
               "type": "integer"
             }
           },
@@ -38524,7 +38579,7 @@
             }
           }
         },
-        "summary": "A season's poster: the file in the show's folder if there is one, otherwise the provider's",
+        "summary": "An aired season's automatic poster: the file in the show's folder if there is one, otherwise the provider's",
         "tags": [
           "Series"
         ],

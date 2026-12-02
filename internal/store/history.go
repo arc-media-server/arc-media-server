@@ -190,8 +190,8 @@ func (s *Store) LeadActors(ctx context.Context, ids []string) (map[string][]Pers
 	return out, nil
 }
 
-func chunks(ids []string, n int) func(func([]string) bool) {
-	return func(yield func([]string) bool) {
+func chunks[T any](ids []T, n int) func(func([]T) bool) {
+	return func(yield func([]T) bool) {
 		for i := 0; i < len(ids); i += n {
 			if !yield(ids[i:min(i+n, len(ids))]) {
 				return
