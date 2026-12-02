@@ -382,6 +382,15 @@ accept JPEG/PNG/WebP up to 20 MiB, not multipart forms. HLS playlists and stream
 not support byte-range seeking; source files and MP4 segments do. Subtitle extraction may fail after
 HTTP 200 has already begun; clients need a playback/subtitle failure fallback.
 
+### Warm visible card artwork
+
+TV clients may send `X-Arc-Artwork-Warm: <style> <width> <height>` on
+`GET /api/v1/home/continue` or the first `GET /api/v1/items` page. Use the card's
+`poster`, `thumb` or `backdrop` style and the same pixel dimensions as the
+subsequent artwork requests. The server can prepare up to six fitted variants from
+cached originals while the client binds the cards. The hint is best effort.
+Normal image requests work with any server version and with or without the hint.
+
 ## Live updates
 
 Use authenticated fetch plus an SSE parser for native/cross-origin clients; browser EventSource can

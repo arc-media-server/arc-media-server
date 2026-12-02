@@ -314,6 +314,7 @@ func (s *Server) writeHome(w http.ResponseWriter, r *http.Request, entries []hom
 		s.fail(w, err)
 		return
 	}
+	s.warmVisibleArtwork(r, out, contexts)
 	writeJSON(w, http.StatusOK, out)
 }
 
