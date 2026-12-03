@@ -167,16 +167,32 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// changesRows: whether a request may change what lists of titles show, so publishMutation hints it
+// and the row cache steps aside while it's saved. Reads sent as POST and watch-together rooms (which
+// send their own hints) don't.
+func changesRows(r *http.Request) bool {
+	if r.Method == "GET" || r.Method == "HEAD" || r.Method == "OPTIONS" {
+		return false
+	}
+	path := r.URL.Path
+	if strings.HasPrefix(path, "/api/watch-together") || strings.HasPrefix(path, "/api/auth/") {
+		return false
+	}
+	for _, suffix := range []string{"/batch", "/playback-options", "/playback-preview", "/compatibility", "/ping"} {
+		if strings.HasSuffix(path, suffix) {
+			return false
+		}
+	}
+	return true
+}
+
 // publishMutation emits coarse hints only after successful writes; read-only POSTs are excluded.
 func (s *Server) publishMutation(r *http.Request, route string) {
 	if s.events == nil || r.Method == "GET" || r.Method == "HEAD" || r.Method == "OPTIONS" {
 		return
 	}
 	path := r.URL.Path
-	if strings.HasPrefix(path, "/api/watch-together") {
-		return
-	}
-	if strings.HasSuffix(path, "/batch") || strings.HasSuffix(path, "/playback-options") || strings.HasSuffix(path, "/playback-preview") || strings.HasSuffix(path, "/compatibility") || strings.HasSuffix(path, "/ping") || strings.HasPrefix(path, "/api/auth/") {
+	if !changesRows(r) {
 		return
 	}
 	se, err := s.session(r)

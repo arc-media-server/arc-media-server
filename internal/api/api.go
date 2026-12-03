@@ -106,6 +106,7 @@ type Server struct {
 	watchTogether     *watchtogether.Manager
 	watchRecheck      time.Duration
 	events            *events.Hub
+	rows              *rowCache // Home's rows and Recommended, per profile (row_cache.go)
 	eventHeartbeat    time.Duration
 	requests          requestDiagnostics
 	watchProblem      func(int64) string
@@ -192,6 +193,7 @@ func New(d Deps) http.Handler {
 	if s.events == nil {
 		s.events = events.New()
 	}
+	s.rows = newRowCache(s.events)
 	s.wireWatchNotify()
 	s.importSync.wake = make(chan struct{}, 1)
 	s.importSync.pending = make(map[string]bool)
@@ -301,7 +303,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/libraries/{id}/facets", user(s.libraryFacets))
 	mux.HandleFunc("GET /api/items/lookup", user(s.lookupItems))
 	mux.HandleFunc("POST /api/items/batch", user(s.batchItems))
-	mux.HandleFunc("GET /api/items", user(s.listItems))
+	mux.HandleFunc("GET /api/items", user(s.cachedRows(s.listItems)))
 	mux.HandleFunc("GET /api/items/{id}", user(s.getItem))
 	mux.HandleFunc("GET /api/items/{id}/stream", user(s.stream))
 	mux.HandleFunc("POST /api/items/{id}/playback-preview", user(s.playbackPreview))
@@ -324,13 +326,13 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/people/{id}", user(s.getPerson))
 	mux.HandleFunc("GET /api/search", user(s.searchAll))
 	mux.HandleFunc("GET /api/extras/{id}/stream", user(s.streamExtra))
-	mux.HandleFunc("GET /api/libraries/{id}/collections", user(s.listCollections))
+	mux.HandleFunc("GET /api/libraries/{id}/collections", user(s.cachedRows(s.listCollections)))
 	mux.HandleFunc("GET /api/libraries/{id}/folders", user(s.libraryFolders))
-	mux.HandleFunc("GET /api/collections/{id}", user(s.getCollection))
+	mux.HandleFunc("GET /api/collections/{id}", user(s.cachedRows(s.getCollection)))
 	mux.HandleFunc("GET /api/collections/{id}/images/{type}", user(s.collectionImage))
 	mux.HandleFunc("GET /api/series/{id}/seasons", user(s.seasons))
 	mux.HandleFunc("GET /api/series/{id}/seasons/{n}/image", user(s.seasonImage))
-	mux.HandleFunc("GET /api/libraries/{id}/recent-shows", user(s.recentlyAddedShows))
+	mux.HandleFunc("GET /api/libraries/{id}/recent-shows", user(s.cachedRows(s.recentlyAddedShows)))
 	mux.HandleFunc("GET /api/series/{id}/orderings", user(s.listOrderings))
 	mux.HandleFunc("PUT /api/series/{id}/display-ordering", admin(s.setDisplayOrdering))
 	mux.HandleFunc("PATCH /api/series/{id}/specials", admin(s.setSpecials))
@@ -343,14 +345,14 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/items/{id}/next", user(s.nextEpisode))
 	mux.HandleFunc("GET /api/items/{id}/similar", user(s.similar))
 	mux.HandleFunc("GET /api/libraries/{id}/recommended/rows/{row}", user(s.recommendedPage))
-	mux.HandleFunc("GET /api/libraries/{id}/recommended", user(s.recommended))
+	mux.HandleFunc("GET /api/libraries/{id}/recommended", user(s.cachedRows(s.recommended)))
 	mux.HandleFunc("GET /api/libraries/{id}/recommended/layout", admin(s.getRecommendedLayout))
 	mux.HandleFunc("PUT /api/libraries/{id}/recommended/layout", admin(s.setRecommendedLayout))
 	mux.HandleFunc("PUT /api/items/{id}/rating", user(s.setUserRating))
 	mux.HandleFunc("PUT /api/items/{id}/watchlist", user(s.setWatchlist))
-	mux.HandleFunc("GET /api/watchlist", user(s.watchlist))
-	mux.HandleFunc("GET /api/home/continue", user(s.continueWatching))
-	mux.HandleFunc("GET /api/home/next-up", user(s.nextUp))
+	mux.HandleFunc("GET /api/watchlist", user(s.cachedRows(s.watchlist)))
+	mux.HandleFunc("GET /api/home/continue", user(s.cachedRows(s.continueWatching)))
+	mux.HandleFunc("GET /api/home/next-up", user(s.cachedRows(s.nextUp)))
 	mux.HandleFunc("DELETE /api/home/continue/{id}", user(s.removeFromContinue))
 	mux.HandleFunc("POST /api/play-queues", user(s.createPlayQueue))
 	mux.HandleFunc("GET /api/play-queues/{id}", user(s.getPlayQueue))
@@ -1158,6 +1160,12 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		}
 		r, finish := s.watchRequest(r, route)
 		defer finish()
+		if s.rows != nil && changesRows(r) {
+			// Until this change is saved and hinted, kept rows may be out of date: the app may ask
+			// again as soon as it has the answer, before the hint below is published.
+			s.rows.begin()
+			defer s.rows.end()
+		}
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK, home: auth.IsLocal(r)}
 		next.ServeHTTP(rec, r)
