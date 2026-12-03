@@ -369,6 +369,10 @@ Keep the three kinds of state separate:
   using that entry's ID, item ID and timestamp. Repeating a delete is safe. Adding or deleting
   entries leaves watched status, play count and resume state alone.
 
+## Compressed answers
+
+Send `Accept-Encoding: gzip` and Arc compresses JSON answers of 1 KB or more (`Content-Encoding: gzip`, `Vary: Accept-Encoding`). Lists of titles shrink several times over, which matters most away from home. Artwork, media, downloads, subtitles and event streams are never compressed. Most HTTP libraries ask for compression and unpack answers on their own; Python's urllib does neither.
+
 ## Errors, correlation and retries
 
 When Arc cannot reach PostgreSQL, affected requests return HTTP 503 with
