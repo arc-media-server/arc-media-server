@@ -445,7 +445,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/series/{id}/seasons/{n}/artwork", admin(s.uploadSeasonArtwork))
 	mux.HandleFunc("/api/", apiFallback(mux))
 	mux.Handle("/", webui.Handler())
-	return securityHeaders(s.correlateRequests(appCORS(versioned(s.logRequests(compressJSON(mux))))))
+	return securityHeaders(s.correlateRequests(appCORS(versioned(compressJSON(s.logRequests(mux))))))
 }
 
 // itemDTO adds links and files to a stored item.
