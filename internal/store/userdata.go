@@ -34,25 +34,34 @@ func CompletionReached(positionMS, durationMS int64, percent int) bool {
 // ReportProgress records how far a profile has got through an item. Passing the watched
 // threshold marks it watched (once per viewing) and clears the resume point. It returns the new state.
 func (s *Store) ReportProgress(ctx context.Context, userID, itemID string, positionMS, durationMS int64) (UserData, error) {
-	return s.ReportProgressAt(ctx, userID, itemID, positionMS, durationMS, 90)
+	d, _, err := s.ReportProgressAt(ctx, userID, itemID, positionMS, durationMS, 90)
+	return d, err
 }
 
-// ReportProgressAt applies a profile's completion preference to new progress only.
-func (s *Store) ReportProgressAt(ctx context.Context, userID, itemID string, positionMS, durationMS int64, percent int) (UserData, error) {
+// A report this long after the item's last one starts a new viewing, which moves the item to the
+// front of Continue Watching. Players report every 10 seconds or so.
+const newViewingGap = 60
+
+// ReportProgressAt applies a profile's completion preference to new progress only. shown reports
+// whether lists of titles would show the item differently afterwards: it became watched or
+// unwatched, gained or lost its resume point, or a new viewing started. A report that only moves
+// the resume point along doesn't count.
+func (s *Store) ReportProgressAt(ctx context.Context, userID, itemID string, positionMS, durationMS int64, percent int) (d UserData, shown bool, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return UserData{}, err
+		return UserData{}, false, err
 	}
 	defer tx.Rollback()
 
-	var d UserData
 	var last *int64
 	err = tx.QueryRowContext(ctx, `SELECT position_ms, played, play_count, last_played_at FROM user_item_data
 		WHERE user_id = ? AND item_id = ?`, userID, itemID).Scan(&d.PositionMS, &d.Played, &d.PlayCount, &last)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return UserData{}, err
+		return UserData{}, false, err
 	}
 	now := time.Now().Unix()
+	wasPlayed, hadResume := d.Played, d.PositionMS > 0
+	shown = last == nil || now-*last >= newViewingGap
 	finished := CompletionReached(positionMS, durationMS, percent)
 	switch {
 	case finished:
@@ -74,9 +83,10 @@ func (s *Store) ReportProgressAt(ctx context.Context, userID, itemID string, pos
 		ON CONFLICT (user_id, item_id) DO UPDATE SET position_ms = excluded.position_ms, played = excluded.played,
 			play_count = excluded.play_count, last_played_at = excluded.last_played_at`,
 		userID, itemID, d.PositionMS, boolInt(d.Played), d.PlayCount, now); err != nil {
-		return UserData{}, err
+		return UserData{}, false, err
 	}
-	return d, tx.Commit()
+	shown = shown || d.Played != wasPlayed || (d.PositionMS > 0) != hadResume
+	return d, shown, tx.Commit()
 }
 
 // SetPlayed marks items watched or unwatched for a profile. Marking watched counts a play and

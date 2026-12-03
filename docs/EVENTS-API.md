@@ -11,6 +11,9 @@ include `catalog`, `library`, `profile`, `playback`, `sessions`, `activity`, `ar
 Personal mutations target their profile; library hints respect current library permissions;
 activity/session/maintenance hints are admin-only. No item bodies, names, paths, or user identifiers are sent.
 Generic catalog hints can mean that visible data *might* have changed, not that a specific item exists.
+Playback progress reports send a `profile` hint only when lists would show the title differently
+(a new viewing starts, it gains or loses its resume point, it becomes watched) or the player stops,
+not for every report while it plays. Progress bars on other screens catch up when playback stops.
 
 Keep the SSE `id`, reconnect with `Last-Event-ID`, and handle `resync` by refetching client state.
 Replay is process-local (256 retained hints); initial connection, restart, stale cursors and overflow

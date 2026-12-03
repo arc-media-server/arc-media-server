@@ -195,6 +195,10 @@ func (s *Server) publishMutation(r *http.Request, route string) {
 	if !changesRows(r) {
 		return
 	}
+	// Progress reports publish only what changed (reportProgress).
+	if strings.HasSuffix(path, "/progress") {
+		return
+	}
 	se, err := s.session(r)
 	if err != nil {
 		s.logEventAuthFailure(r, err)
@@ -204,7 +208,7 @@ func (s *Server) publishMutation(r *http.Request, route string) {
 		return
 	}
 	personal := strings.HasPrefix(path, "/api/me/") || strings.HasPrefix(path, "/api/playlists") || strings.HasPrefix(path, "/api/play-queues") || strings.HasPrefix(path, "/api/home/continue") || strings.HasPrefix(path, "/api/news")
-	for _, suffix := range []string{"/progress", "/resume", "/played", "/watchlist", "/rating", "/watch-history"} {
+	for _, suffix := range []string{"/resume", "/played", "/watchlist", "/rating", "/watch-history"} {
 		personal = personal || strings.HasSuffix(path, suffix)
 	}
 	personal = personal || (strings.HasPrefix(path, "/api/items/") && strings.Contains(path, "/watch-history/"))
