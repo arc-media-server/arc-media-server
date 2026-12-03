@@ -173,7 +173,8 @@ func (s *Server) publishMutation(r *http.Request, route string) {
 		return
 	}
 	path := r.URL.Path
-	if strings.HasPrefix(path, "/api/watch-together") {
+	// Watch-together rooms send their own; progress reports publish only what changed (reportProgress).
+	if strings.HasPrefix(path, "/api/watch-together") || strings.HasSuffix(path, "/progress") {
 		return
 	}
 	if strings.HasSuffix(path, "/batch") || strings.HasSuffix(path, "/playback-options") || strings.HasSuffix(path, "/playback-preview") || strings.HasSuffix(path, "/compatibility") || strings.HasSuffix(path, "/ping") || strings.HasPrefix(path, "/api/auth/") {
@@ -188,7 +189,7 @@ func (s *Server) publishMutation(r *http.Request, route string) {
 		return
 	}
 	personal := strings.HasPrefix(path, "/api/me/") || strings.HasPrefix(path, "/api/playlists") || strings.HasPrefix(path, "/api/play-queues") || strings.HasPrefix(path, "/api/home/continue") || strings.HasPrefix(path, "/api/news")
-	for _, suffix := range []string{"/progress", "/resume", "/played", "/watchlist", "/rating", "/watch-history"} {
+	for _, suffix := range []string{"/resume", "/played", "/watchlist", "/rating", "/watch-history"} {
 		personal = personal || strings.HasSuffix(path, suffix)
 	}
 	personal = personal || (strings.HasPrefix(path, "/api/items/") && strings.Contains(path, "/watch-history/"))
