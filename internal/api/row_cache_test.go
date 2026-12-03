@@ -1,12 +1,15 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +19,43 @@ import (
 	"ams/internal/settings"
 	"ams/internal/store"
 )
+
+func TestRowCacheRequestLog(t *testing.T) {
+	var logs bytes.Buffer
+	s := &Server{
+		log:  slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		rows: newRowCache(events.New()),
+	}
+	mux := http.NewServeMux()
+	respond := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
+	mux.HandleFunc("GET /api/libraries/{id}/recommended", s.cachedRows(respond))
+	mux.HandleFunc("GET /api/activity", respond)
+	h := s.logRequests(mux)
+	check := func(path, want string) {
+		t.Helper()
+		logs.Reset()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path+"?token=must-not-log", nil))
+		line := logs.String()
+		fields := strings.Fields(line)
+		validResult := !strings.Contains(line, " row_cache=")
+		if want != "" {
+			validResult = slices.Contains(fields, "row_cache="+want)
+		}
+		if w.Code != http.StatusOK || strings.Count(line, "\n") != 1 ||
+			!slices.Contains(fields, "request_id="+w.Header().Get(requestIDHeader)) ||
+			strings.Contains(line, "must-not-log") || !validResult {
+			t.Fatalf("cache result %q: status %d, log %q", want, w.Code, line)
+		}
+	}
+	const recommended = "/api/libraries/1/recommended"
+	check(recommended, "miss")
+	check(recommended, "hit")
+	s.rows.begin()
+	check(recommended, "bypass")
+	s.rows.end()
+	check("/api/activity", "")
+}
 
 // Row answers are kept per profile until a hint says something they show changed: a change made
 // through the API shows at once, another profile's change doesn't clear them, a library's does.
@@ -115,31 +155,31 @@ func TestRowCacheLimits(t *testing.T) {
 	c := newRowCache(hub)
 	now := time.Unix(1_700_000_000, 0)
 	c.now = func() time.Time { return now }
-	_, stamp := c.get("a", 1, "p")
+	_, stamp, _ := c.get("a", 1, "p")
 	c.put(&rowEntry{key: "a", stamp: stamp, library: 1, profile: "p", body: []byte("x")})
-	if hit, _ := c.get("a", 1, "p"); hit == nil {
+	if hit, _, _ := c.get("a", 1, "p"); hit == nil {
 		t.Fatal("not kept")
 	}
 	now = now.Add(rowCacheTTL)
-	if hit, _ := c.get("a", 1, "p"); hit != nil {
+	if hit, _, _ := c.get("a", 1, "p"); hit != nil {
 		t.Fatal("kept past its time")
 	}
-	_, stamp = c.get("b", 1, "p")
+	_, stamp, _ = c.get("b", 1, "p")
 	hub.Publish(events.Event{Topic: "catalog", LibraryID: 1})
 	c.put(&rowEntry{key: "b", stamp: stamp, library: 1, profile: "p", body: []byte("x")})
-	if hit, _ := c.get("b", 1, "p"); hit != nil {
+	if hit, _, _ := c.get("b", 1, "p"); hit != nil {
 		t.Fatal("kept an answer worked out while a hint arrived")
 	}
 	c.begin()
-	_, stamp = c.get("c", 0, "p")
+	_, stamp, _ = c.get("c", 0, "p")
 	c.end()
 	c.put(&rowEntry{key: "c", stamp: stamp, profile: "p", body: []byte("x")})
-	if hit, _ := c.get("c", 0, "p"); hit != nil {
+	if hit, _, _ := c.get("c", 0, "p"); hit != nil {
 		t.Fatal("kept an answer worked out while a change was saved")
 	}
 	big := make([]byte, rowCacheMaxEntry)
 	for i := range rowCacheBytes/rowCacheMaxEntry + 2 {
-		_, stamp = c.get(fmt.Sprint(i), 0, "p")
+		_, stamp, _ = c.get(fmt.Sprint(i), 0, "p")
 		c.put(&rowEntry{key: fmt.Sprint(i), stamp: stamp, profile: "p", body: big})
 	}
 	if c.bytes > rowCacheBytes || len(c.entries) != rowCacheBytes/rowCacheMaxEntry {

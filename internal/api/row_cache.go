@@ -119,22 +119,25 @@ func (c *rowCache) end() {
 	c.mu.Unlock()
 }
 
-func (c *rowCache) get(key string, library int64, profile string) (*rowEntry, rowStamp) {
+func (c *rowCache) get(key string, library int64, profile string) (*rowEntry, rowStamp, string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.syncLocked()
 	stamp := c.stampLocked(library, profile)
+	if c.saving > 0 {
+		return nil, stamp, "bypass"
+	}
 	el, ok := c.entries[key]
-	if !ok || c.saving > 0 {
-		return nil, stamp
+	if !ok {
+		return nil, stamp, "miss"
 	}
 	e := el.Value.(*rowEntry)
 	if e.stamp != stamp || c.now().Sub(e.kept) >= rowCacheTTL {
 		c.removeLocked(el)
-		return nil, stamp
+		return nil, stamp, "miss"
 	}
 	c.order.MoveToFront(el)
-	return e, stamp
+	return e, stamp, "hit"
 }
 
 // put keeps an answer worked out from stamp, unless a hint arrived or a change was saved meanwhile.
@@ -182,7 +185,11 @@ func (w *rowCapture) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // isn't there. Goes inside s.signedIn: answers are per profile and its access.
 func (s *Server) cachedRows(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		rec := responseRecorder(w)
 		if s.rows == nil || r.Method != http.MethodGet {
+			if rec != nil {
+				rec.rowCache = "bypass"
+			}
 			next(w, r)
 			return
 		}
@@ -193,7 +200,10 @@ func (s *Server) cachedRows(next http.HandlerFunc) http.HandlerFunc {
 		}
 		day := s.rows.now().UTC().Format(time.DateOnly)
 		key := fmt.Sprintf("%s\x00%+v\x00%s\x00%s?%s", profile, access(r), day, r.URL.Path, r.URL.RawQuery)
-		hit, stamp := s.rows.get(key, library, profile)
+		hit, stamp, result := s.rows.get(key, library, profile)
+		if rec != nil {
+			rec.rowCache = result
+		}
 		if hit != nil {
 			maps.Copy(w.Header(), hit.header)
 			w.WriteHeader(http.StatusOK)

@@ -1092,6 +1092,7 @@ type statusRecorder struct {
 	failureLogged bool
 	expected      bool
 	home          bool // the device is at home, for the Dashboard's network graph
+	rowCache      string
 }
 
 func (r *statusRecorder) Write(b []byte) (int, error) {
@@ -1183,6 +1184,9 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		}
 		if s.log.Enabled(r.Context(), level) {
 			attrs := []any{"method", r.Method, "route", route, "status", rec.status, "took", took.Round(time.Millisecond), "request_id", w.Header().Get(requestIDHeader)}
+			if level == slog.LevelDebug && rec.rowCache != "" {
+				attrs = append(attrs, "row_cache", rec.rowCache)
+			}
 			if t, ok := r.Context().Value(requestTraceKey{}).(*requestTrace); ok {
 				p := t.snapshot()
 				attrs = append(attrs, "stage", p.Stage)
