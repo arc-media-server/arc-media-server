@@ -1,6 +1,7 @@
 package api
 
 import (
+	"ams/internal/events"
 	"ams/internal/notify"
 	"cmp"
 	"context"
@@ -59,10 +60,16 @@ func (s *Server) reportProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	requestStage(r, "saving playback progress", it.LibraryID)
-	d, err := s.store.ReportProgressAt(r.Context(), currentUserID(r), it.ID, body.PositionMS, body.DurationMS, prefs.WatchedPercent)
+	d, shown, err := s.store.ReportProgressAt(r.Context(), currentUserID(r), it.ID, body.PositionMS, body.DurationMS, prefs.WatchedPercent)
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	// The profile's other screens refresh only when this report changes what they show, or the
+	// player closed (its final resume point). Players report every 10 seconds; a hint for each
+	// made every open Home reload all its rows that often while anything played.
+	if s.events != nil && (shown || body.State == "stopped") {
+		s.events.Publish(events.Event{Topic: "profile", UserID: currentUserID(r)})
 	}
 	if d.Played && it.Kind == "movie" {
 		// Watched: off the watchlist, as in Plex.
