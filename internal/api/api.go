@@ -711,11 +711,17 @@ func (s *Server) listItems(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "jump requires a letter A–Z and title sort")
 		return
 	}
+	var timing libraryPageTiming
+	if query.LibraryID > 0 && query.Offset == 0 && query.Jump == "" {
+		timing.started = time.Now()
+		timing.previous = timing.started
+	}
 	items, total, offset, err := s.store.ListItemsPage(r.Context(), query)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	timing.mark("catalog_ms")
 	out := toDTOs(items)
 	if query.IncludeUnavailable {
 		if err := s.markUnavailable(r, out); err != nil {
@@ -727,20 +733,25 @@ func (s *Server) listItems(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	timing.mark("card_data_ms")
 	resp := itemPage{Total: total, Items: out, Offset: offset}
 	if q.Get("letters") == "1" {
 		if resp.Letters, err = s.store.TitleLetters(r.Context(), query); err != nil {
 			s.fail(w, err)
 			return
 		}
+		timing.mark("letters_ms")
 		if resp.Letters == nil {
 			resp.Letters = []store.LetterCount{}
 		}
 	}
 	if query.Offset == 0 && query.Jump == "" {
 		s.warmVisibleArtwork(r, out, nil)
+		timing.mark("artwork_hint_ms")
 	}
 	writeJSON(w, http.StatusOK, resp)
+	timing.mark("response_ms")
+	timing.log(s, r, query.LibraryID, len(out))
 }
 
 func (s *Server) markUnavailable(r *http.Request, items []itemDTO) error {
