@@ -86,7 +86,7 @@ func routeHandler(expr ast.Expr, access string) (string, string, error) {
 			}
 			return routeHandler(e.Args[0], access)
 		}
-		if wrapper, ok := e.Fun.(*ast.SelectorExpr); ok && wrapper.Sel.Name == "logSettingChanges" {
+		if wrapper, ok := e.Fun.(*ast.SelectorExpr); ok && (wrapper.Sel.Name == "logSettingChanges" || wrapper.Sel.Name == "cachedRows") {
 			if receiver, ok := wrapper.X.(*ast.Ident); ok && receiver.Name == "s" {
 				return routeHandler(e.Args[0], access)
 			}
