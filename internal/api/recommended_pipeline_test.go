@@ -102,7 +102,7 @@ func TestRecommendedSkipsHiddenFamiliesBeforeQueries(t *testing.T) {
 	if err = s.store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := s.recommendedRowsWithLayout(r, lib, 20, "", layout)
+	rows, err := s.recommendedRowsWithLayout(r, lib, 20, 20, "", layout)
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("hidden families did work: %v %v", rows, err)
 	}
