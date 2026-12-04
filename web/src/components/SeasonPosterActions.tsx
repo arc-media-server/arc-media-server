@@ -40,15 +40,15 @@ export function SeasonPosterActions({ item, season, ordering, admin }: {
             <MoreVertical className="size-4" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-52">
+        <DropdownMenuContent align="end" className="min-w-52 max-w-56">
           <DropdownMenuItem disabled={playable === 0} onSelect={() => start(false)}><Play className="size-4 text-muted" /> {t('titles:series.playSeason')}</DropdownMenuItem>
           <DropdownMenuItem disabled={playable < 2} onSelect={() => start(true)}><Shuffle className="size-4 text-muted" /> {t('titles:series.shuffleSeason')}</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem disabled={mark.isPending || available.every(e => e.user_data?.played)} onSelect={() => mark.mutate(true)}>
-            <Check className="size-4 text-muted" /> {t('titles:watchedButton.seasonWatched')}
+            <Check className="size-4 text-muted" /> {t('titles:watchedButton.markAsWatched')}
           </DropdownMenuItem>
           <DropdownMenuItem disabled={mark.isPending || available.every(e => !e.user_data?.played && !e.user_data?.position_ms)} onSelect={() => mark.mutate(false)}>
-            <Circle className="size-4 text-muted" /> {t('titles:watchedButton.seasonUnwatched')}
+            <Circle className="size-4 text-muted" /> {t('titles:watchedButton.markUnwatched')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

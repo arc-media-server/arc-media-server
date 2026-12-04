@@ -64,6 +64,7 @@ test('Home cards keep per-title actions without bulk selection and libraries sti
   await card.getByRole('button', { name: 'More for ' + item.title, exact: true }).click();
   await expect(page.getByRole('menuitem', { name: /mark as watched/i })).toBeVisible();
   await expect(page.getByRole('menu')).toHaveCSS('min-width', '208px');
+  await expect(page.getByRole('menu')).toHaveCSS('max-width', '224px');
   await page.keyboard.press('Escape');
   for (const style of ['poster', 'thumb', 'arc']) {
     expect((await page.request.patch('/api/me/prefs', { data: { home: [{ id: `recent:${lib.id}`, style }] } })).ok()).toBe(true);

@@ -224,7 +224,7 @@ function CardMenuBody({ item, open, onBusy, onNote, onRemove, onEditSeason }: {
   return (
     <>
       {open && (
-        <DropdownMenuContent align="end" className="min-w-52">
+        <DropdownMenuContent align="end" className="min-w-52 max-w-56">
           <MoreMenuItems
             item={item}
             admin={admin}
