@@ -122,7 +122,7 @@ export function CardActions({ item, title, hover, landscape, arc, menuOpen, onMe
           className={cn(
             // About a fifth of the card's width (32–44px), so a small poster's title art stays visible.
             'pointer-events-auto absolute left-1/2 top-1/2 flex size-[clamp(32px,22cqw,44px)] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/85 bg-black/40 text-white shadow-[0_2px_10px_rgb(0_0_0/0.3)]',
-            'hover:border-white hover:bg-white hover:text-black hover:shadow-none focus-visible:border-white focus-visible:bg-white focus-visible:text-black focus-visible:shadow-none',
+            'hover:border-white hover:bg-white hover:text-black hover:shadow-[0_0_0_4px_rgb(255_255_255/0.2),0_4px_22px_4px_color-mix(in_srgb,var(--accent)_60%,transparent)] focus-visible:border-white focus-visible:bg-white focus-visible:text-black',
             reveal,
             'focus-visible:outline-1',
           )}

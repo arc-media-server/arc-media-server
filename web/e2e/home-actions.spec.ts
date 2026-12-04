@@ -50,6 +50,7 @@ test('Home cards keep per-title actions without bulk selection and libraries sti
   await play.hover();
   await expect(play).toHaveCSS('color', 'rgb(0, 0, 0)');
   await expect(play).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(play).toHaveCSS('box-shadow', /0px 4px 22px 4px/);
   expect(await triangleBounds()).toEqual(initialTriangle);
   await page.mouse.move(0, 0);
   await edit.focus();
