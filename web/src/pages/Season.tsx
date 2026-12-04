@@ -93,7 +93,17 @@ export function SeasonPage() {
               season={current}
               orderingId={data.ordering?.id}
               orderingName={data.ordering?.name}
-              trigger={<Button variant="secondary" size="lg"><Pencil /> {t('details:editSeasons.edit')}</Button>}
+              trigger={
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  className="size-12 rounded-2xl px-0"
+                  title={t('details:editSeasons.edit')}
+                  aria-label={t('details:editSeasons.edit')}
+                >
+                  <Pencil />
+                </Button>
+              }
             />}
           </div>
         )}
