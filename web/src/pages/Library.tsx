@@ -517,7 +517,7 @@ function RecommendedRowView({ row, lib }: { row: RecommendedRow; lib: Library })
   const href = recommendedHref(row, lib);
   // Carrying on and episodes use landscape thumbnails, as on Home; Continue Watching plays.
   if (row.type === 'continue') {
-    return <MediaRow title={title} items={row.items} style={row.style || "thumb"} play showEpisodeTitle error={remove.error} onRetry={() => { if (remove.variables) remove.mutate(remove.variables); }} onRemove={(i) => remove.mutate(i)} />;
+    return <MediaRow title={title} items={row.items} style={row.style || "thumb"} play continueWatching showEpisodeTitle error={remove.error} onRetry={() => { if (remove.variables) remove.mutate(remove.variables); }} onRemove={(i) => remove.mutate(i)} />;
   }
   const episodes = row.items.some((i) => i.kind === 'episode');
   return <MediaRow title={title} items={row.items} href={href} style={row.style || (episodes ? 'thumb' : 'poster')} />;

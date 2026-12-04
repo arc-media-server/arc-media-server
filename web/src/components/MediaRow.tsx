@@ -26,6 +26,7 @@ export function MediaRow({
   play,
   seasonPosters,
   showEpisodeTitle,
+  continueWatching,
   onRemove,
   loading,
   error,
@@ -41,6 +42,8 @@ export function MediaRow({
   seasonPosters?: boolean;
   /** Episode names get their own caption line above the episode code. */
   showEpisodeTitle?: boolean;
+  /** Continue Watching puts Edit in its top-right menu. */
+  continueWatching?: boolean;
   /** Cards offer "Remove from Continue Watching". */
   onRemove?: (item: Item) => void;
   loading?: boolean;
@@ -52,19 +55,22 @@ export function MediaRow({
     <RowShell title={title} href={href} empty={items.length === 0} loading={loading} error={error} onRetry={onRetry}>
       {items.map((item) => {
         const caption = showEpisodeTitle && item.kind === 'episode' ? episodeCaption(item) : undefined;
+        const props = cardProps?.(item);
+        const hover = continueWatching ? { menuAtTop: true } : props?.hover;
         return style === 'poster' ? (
           <PosterCard
             key={item.id}
-            {...cardProps?.(item)}
+            {...props}
+            hover={hover}
             item={item}
             className={cardClass(style)}
             overrides={{ ...caption, image: seasonPosters ? item.images?.season_primary : undefined }}
             onRemove={onRemove}
           />
         ) : play ? (
-          <ResumeCard {...cardProps?.(item)} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} caption={caption} onRemove={onRemove} />
+          <ResumeCard {...props} hover={hover} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} caption={caption} onRemove={onRemove} />
         ) : (
-          <ThumbCard {...cardProps?.(item)} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} overrides={caption} onRemove={onRemove} />
+          <ThumbCard {...props} hover={hover} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} overrides={caption} onRemove={onRemove} />
         );
       })}
     </RowShell>

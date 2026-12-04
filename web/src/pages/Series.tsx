@@ -32,6 +32,7 @@ import { episodeCode, ProgressBar, progressOf } from '@/components/WatchState';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { MetadataRefreshOverlay, MetadataRefreshStatus, MetadataUpdatedOverlay, useMetadataRefresh } from '@/components/MetadataRefresh';
 import { PosterCard } from '@/components/PosterCard';
+import { SeasonPosterActions } from '@/components/SeasonPosterActions';
 import { RowShell } from '@/components/RowShell';
 import { cardClass } from '@/components/MediaRow';
 
@@ -152,7 +153,7 @@ export function SeriesPage() {
         {analysis.notice}
         <ErrorNotice error={orderings.error} onRetry={() => void orderings.refetch()} />
       </div>
-      <SeasonsRow data={data} refreshing={metadata.seasons} refreshed={refreshed} refreshID={refresh.submittedAt} />
+      <SeasonsRow data={data} admin={admin} refreshing={metadata.seasons} refreshed={refreshed} refreshID={refresh.submittedAt} />
       <CastRow credits={series.credits} />
       <CollectionRows item={series} />
       <SimilarRow item={series} />
@@ -168,8 +169,9 @@ export function SeriesPage() {
  * The show's seasons as posters (as Plex), each opening its own page with its overview and
  * episodes. Episodes the show's order doesn't place get a card of their own, so nothing goes missing.
  */
-function SeasonsRow({ data, refreshing, refreshed, refreshID }: {
+function SeasonsRow({ data, admin, refreshing, refreshed, refreshID }: {
   data: SeasonsResponse;
+  admin: boolean;
   refreshing: Set<number>;
   refreshed: number[];
   refreshID: number;
@@ -190,9 +192,10 @@ function SeasonsRow({ data, refreshing, refreshed, refreshID }: {
         const completion = completions.get(season.season_number);
         return (
           <PosterCard
-            key={season.season_number}
+            key={`${data.ordering?.id}-${season.season_number}`}
             item={cardItem}
             className={cardClass('poster')}
+            posterActions={<SeasonPosterActions item={series} season={season} ordering={data.ordering} admin={admin} />}
             overrides={{
               image: season.poster,
               posterOverlay: completion !== undefined

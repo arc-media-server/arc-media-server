@@ -31,6 +31,19 @@ test('Recently Added: real initial import makes a season card and one episode ma
     await expect(row.getByText('Season 1', { exact: true })).toBeVisible();
     // A season card opens that season's page.
     await expect(row.locator(`a[href="/series/${cards[0].item.id}/season/1"]`)).toHaveCount(1);
+    const editor = page.getByRole('dialog', { name: 'Edit season', exact: true });
+    await row.getByRole('button', { name: 'Edit Season 1', exact: true }).click();
+    await expect(editor.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Season 1');
+    await editor.getByRole('textbox', { name: 'Summary', exact: true }).fill('Edited from Home.');
+    const saved = page.waitForResponse(response => response.request().method() === 'PATCH' &&
+      new URL(response.url()).pathname === `/api/series/${cards[0].item.id}/seasons/1`);
+    await editor.getByRole('button', { name: 'Save', exact: true }).click();
+    expect((await saved).ok()).toBe(true);
+    await expect(editor).not.toBeVisible();
+    await row.getByRole('button', { name: `More for ${cards[0].item.title}`, exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Edit…', exact: true }).click();
+    await expect(editor.getByRole('textbox', { name: 'Summary', exact: true })).toHaveValue('Edited from Home.');
+    await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
     await rm(join(folder, 'Arc Show - S01E02.mp4'));
     expect((await page.request.post(`/api/libraries/${lib.id}/scan`)).status()).toBe(202);
     await expect.poll(async () => (await (await page.request.get(`/api/libraries/${lib.id}/scan`)).json()).running).toBe(false);
@@ -43,6 +56,8 @@ test('Recently Added: real initial import makes a season card and one episode ma
     const episodeCard = row.locator(`[data-item="${single[0].item.id}"]`);
     await expect(episodeCard).toHaveCount(1);
     await expect(episodeCard.locator('a > div').last().locator('p')).toHaveText([single[0].item.series_title, single[0].item.title, 'S1 · E1']);
+    await episodeCard.getByRole('button', { name: `Edit ${single[0].item.series_title}`, exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Edit', exact: true }).getByRole('textbox').first()).toHaveValue(single[0].item.title);
     expect(errors).toEqual([]);
   } finally {
     await rm(join(media.empty, 'Arc Show (2020)'), { recursive: true, force: true });

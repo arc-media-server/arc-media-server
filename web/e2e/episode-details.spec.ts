@@ -372,21 +372,38 @@ test('inline specials: imported hints, save Retry, traversal, unknown fallback a
   expect((await (await page.request.get(`/api/series/${series.id}/orderings`)).json()).inline_specials).toBe(true);
 });
 
-test('season names and summaries are edited from Edit, Seasons, for the order being viewed', async ({ page, media }) => {
+test('season posters offer direct editing and season-specific actions', async ({ page, media }) => {
   const { series } = await importShow(page, media.specials);
   await page.goto(`/series/${series.id}`);
-  // The season bar keeps playback and view controls only; editing lives in the Edit dialog.
   await expect(page.getByRole('button', { name: 'More', exact: true })).toBeVisible();
-  // Missing episodes follow the profile's Settings, not a button here.
   await expect(page.getByRole('button', { name: 'Show Missing', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Edit Season', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Episode ordering…', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Edit…', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Edit', exact: true });
-  await dialog.getByRole('tab', { name: 'Seasons', exact: true }).click();
-  await expect(dialog.getByText(/order you’re viewing/)).toBeVisible();
-  await dialog.getByRole('button', { name: /Season 1 2 episodes/ }).click();
+  const showEditor = page.getByRole('dialog', { name: 'Edit', exact: true });
+  await expect(showEditor.getByRole('tab', { name: 'Seasons', exact: true })).toHaveCount(0);
+  await showEditor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const more = page.getByRole('button', { name: 'More for Season 1', exact: true });
+  await more.click();
+  await expect(page.getByRole('menuitem', { name: 'Play all episodes', exact: true })).toBeEnabled();
+  await expect(page.getByRole('menuitem', { name: 'Shuffle Season', exact: true })).toBeEnabled();
+  await expect(page.getByRole('menuitem', { name: /edit/i })).toHaveCount(0);
+  const seasonsAPI = async (): Promise<SeasonsResponse> => (await page.request.get(`/api/series/${series.id}/seasons`)).json();
+  const watched = async () => (await seasonsAPI()).seasons.map(season => season.episodes.filter(episode => episode.user_data?.played).length);
+  const before = await watched();
+  const seasonIndex = (await seasonsAPI()).seasons.findIndex(season => season.season_number === 1);
+  const marked = [...before];
+  marked[seasonIndex] = 2;
+  await page.getByRole('menuitem', { name: 'Mark Season as Watched', exact: true }).click();
+  await expect.poll(watched).toEqual(marked);
+  await more.click();
+  const unwatch = page.getByRole('menuitem', { name: 'Mark Season as Unwatched', exact: true });
+  await expect(unwatch).toBeEnabled();
+  await unwatch.click();
+  await expect.poll(watched).toEqual(before);
+
+  await page.getByRole('button', { name: 'Edit Season 1', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit season', exact: true });
   await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('');
   await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('The First Run');
@@ -403,6 +420,9 @@ test('season names and summaries are edited from Edit, Seasons, for the order be
   await page.getByRole('link', { name: /^The First Run\b/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'The First Run', exact: true })).toBeVisible();
   await expect(page.getByText('A summary written by hand.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit season', exact: true }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('The First Run');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   const saved: SeasonsResponse = await (await page.request.get(`/api/series/${series.id}/seasons`)).json();
   const season = saved.seasons.find(s => s.season_number === 1)!;
   expect(season.name).toBe('The First Run');

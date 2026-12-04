@@ -47,8 +47,11 @@ function LibraryRow({ lib, style, showsOnly, seasonPosters }: { lib: Library; st
       {cards.data?.map((c) => {
         const key = `${c.type}:${c.item.id}:${c.season_number ?? ''}:${c.added_at}`;
         const overrides = recentOverrides(c, style, seasonPosters);
-        if (style === 'poster') return <PosterCard {...cardProps(c.item)} key={key} item={c.item} overrides={overrides} className={cardClass(style)} />;
-        return <ThumbCard {...cardProps(c.item)} key={key} item={c.item} overrides={overrides} className={cardClass(style)} arc={style === 'arc'} />;
+        const season = c.type === 'season' && c.season_number !== undefined
+          ? { number: c.season_number, name: overrides?.subtitle ?? '' } : undefined;
+        const actions = cardProps(c.item, season);
+        if (style === 'poster') return <PosterCard {...actions} key={key} item={c.item} overrides={overrides} className={cardClass(style)} />;
+        return <ThumbCard {...actions} key={key} item={c.item} overrides={overrides} className={cardClass(style)} arc={style === 'arc'} />;
       })}
     </RowShell>}</HomeRowActions>
   );
@@ -141,7 +144,7 @@ function HomeRowView({ row, withUpNext }: { row: ResolvedRow; withUpNext: boolea
   const nextUp = useQuery({ queryKey: ['next-up'], queryFn: api.nextUp, enabled: row.type === 'next-up' });
   switch (row.type) {
     case 'continue':
-      return <MediaRow title={rowTitle(row)} items={continueWatching.data ?? []} loading={continueWatching.isPending} error={continueWatching.error || remove.error} onRetry={() => { if (remove.error && remove.variables) remove.mutate(remove.variables); else void continueWatching.refetch(); }} style={row.style} seasonPosters={row.posters === 'season'} play showEpisodeTitle onRemove={(i) => remove.mutate(i)} />;
+      return <MediaRow title={rowTitle(row)} items={continueWatching.data ?? []} loading={continueWatching.isPending} error={continueWatching.error || remove.error} onRetry={() => { if (remove.error && remove.variables) remove.mutate(remove.variables); else void continueWatching.refetch(); }} style={row.style} seasonPosters={row.posters === 'season'} play continueWatching showEpisodeTitle onRemove={(i) => remove.mutate(i)} />;
     case 'next-up':
       return <MediaRow title={rowTitle(row)} items={nextUp.data ?? []} loading={nextUp.isPending} error={nextUp.error || remove.error} onRetry={() => { if (remove.error && remove.variables) remove.mutate(remove.variables); else void nextUp.refetch(); }} style={row.style} seasonPosters={row.posters === 'season'} play onRemove={(i) => remove.mutate(i)} />;
     case 'recent':

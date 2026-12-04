@@ -39,8 +39,17 @@ test('Home cards keep per-title actions without bulk selection and libraries sti
   await page.goto('/');
   const card = page.locator('[data-item="' + item.id + '"]').filter({ visible: true }).first();
   await card.hover();
-  await expect(card.getByRole('button', { name: 'Play ' + item.title, exact: true })).toBeVisible();
-  await card.getByRole('button', { name: 'Edit ' + item.title, exact: true }).click();
+  const play = card.getByRole('button', { name: 'Play ' + item.title, exact: true });
+  const edit = card.getByRole('button', { name: 'Edit ' + item.title, exact: true });
+  await play.hover();
+  await expect(play).toHaveCSS('color', 'rgb(0, 0, 0)');
+  await expect(play).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await page.mouse.move(0, 0);
+  await edit.focus();
+  await edit.press('Shift+Tab');
+  await expect(play).toBeFocused();
+  await expect(play).toHaveCSS('color', 'rgb(0, 0, 0)');
+  await edit.click();
   await expect(page.getByRole('dialog', { name: 'Edit', exact: true })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await card.getByRole('button', { name: 'More for ' + item.title, exact: true }).click();
@@ -82,24 +91,36 @@ test('Home cards keep per-title actions without bulk selection and libraries sti
   await touch.close();
 });
 
-test('Continue Watching backdrop cards have one play button and Remove in their ⋯', async ({ page }, info) => {
-  const { item } = await seed(page);
+test('Continue Watching puts Edit and Remove in the top-right menu', async ({ page }, info) => {
+  const { item, lib } = await seed(page);
   expect((await page.request.put(`/api/items/${item.id}/progress`, { data: { position_ms: 70000, duration_ms: 120000, state: 'stopped' } })).ok()).toBeTruthy();
-  expect((await page.request.patch('/api/me/prefs', { data: { home: [{ id: 'continue', style: 'arc' }] } })).ok()).toBeTruthy();
-  await page.goto('/');
   const row = page.getByRole('region', { name: 'Continue Watching' }).or(page.locator('section').filter({ has: page.getByRole('heading', { name: 'Continue Watching', exact: true }) })).first();
   const card = row.locator('[data-item="' + item.id + '"]').or(row.locator('.group').filter({ hasText: item.title })).first();
-  await card.hover();
-  // One play button over the artwork: the card's own hint gives way to the shared controls
-  // (the artwork itself also plays when clicked, so it's a "Play" button too).
-  await expect(card.locator('svg.lucide-play')).toHaveCount(1);
-  // The controls sit on the 4:3 artwork: the ⋯ is in its bottom right corner.
-  const art = await card.getByRole('button', { name: 'Play ' + item.title, exact: true }).first().boundingBox();
-  const more = await card.getByRole('button', { name: 'More for ' + item.title, exact: true }).boundingBox();
-  expect(art!.y + art!.height - (more!.y + more!.height)).toBeLessThan(16);
-  await expect(card.getByRole('button', { name: 'More for ' + item.title, exact: true })).toHaveCount(1);
+  const more = card.getByRole('button', { name: 'More for ' + item.title, exact: true });
+  const checkControls = async () => {
+    await card.hover();
+    await expect(card.locator('svg.lucide-play')).toHaveCount(1);
+    await expect(card.getByRole('button', { name: 'Edit ' + item.title, exact: true })).toHaveCount(0);
+    await expect(more).toHaveCount(1);
+    const bounds = (await card.boundingBox())!;
+    const menu = (await more.boundingBox())!;
+    expect(Math.abs(menu.y - bounds.y)).toBeLessThan(16);
+    expect(Math.abs(bounds.x + bounds.width - (menu.x + menu.width))).toBeLessThan(16);
+    await more.click();
+    await page.getByRole('menuitem', { name: 'Edit…', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: 'Edit', exact: true });
+    await expect(editor).toBeVisible();
+    await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  };
+  for (const style of ['poster', 'thumb', 'arc']) {
+    expect((await page.request.patch('/api/me/prefs', { data: { home: [{ id: 'continue', style }] } })).ok()).toBeTruthy();
+    await page.goto('/');
+    await checkControls();
+  }
   await page.screenshot({ path: info.outputPath('continue-backdrop.png') });
-  await card.getByRole('button', { name: 'More for ' + item.title, exact: true }).click();
+  await page.goto(`/library/${lib.id}?view=recommended`);
+  await checkControls();
+  await more.click();
   await page.getByRole('menuitem', { name: 'Remove from Continue Watching', exact: true }).click();
   await expect.poll(async () => (await (await page.request.get('/api/home/continue')).json()).some((i: Item) => i.id === item.id)).toBe(false);
 });
