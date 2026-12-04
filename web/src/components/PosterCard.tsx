@@ -63,6 +63,7 @@ export function PosterCard({
   const { t } = useTranslation('common');
   const isEpisode = item.kind === 'episode';
   const [menuOpen, setMenuOpen] = useState(false);
+  const badgeSide = hover?.menuAtTop ? 'left-1.5 right-auto' : undefined;
   const image = overrides?.image ?? (isEpisode ? item.images?.series_primary : posterUrl(item));
   const title = overrides?.title ?? (isEpisode ? (item.series_title ?? item.title) : item.title);
   const subtitle =
@@ -79,11 +80,11 @@ export function PosterCard({
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/0 via-transparent to-white/5 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
         {(hover || posterActions) && !onSelect && <CardScrim />}
         {item.unavailable ? (
-          <span className="absolute right-1.5 top-1.5 flex max-w-[calc(100%-12px)] items-center gap-1 rounded-full bg-black/80 px-2 py-1 text-[11px] font-semibold text-white" title={t('card.unavailable')}>
+          <span className={cn('absolute right-1.5 top-1.5 flex max-w-[calc(100%-12px)] items-center gap-1 rounded-full bg-black/80 px-2 py-1 text-[11px] font-semibold text-white', badgeSide)} title={t('card.unavailable')}>
             <Trash2 className="size-3 shrink-0" aria-hidden="true" />
             <span className="truncate">{t('card.unavailable')}</span>
           </span>
-        ) : overrides?.count ? <CountBadge count={overrides.count.value} label={overrides.count.label} /> : !overrides?.noBadge && <WatchBadge item={item} state={overrides?.badge} />}
+        ) : overrides?.count ? <CountBadge count={overrides.count.value} label={overrides.count.label} className={badgeSide} /> : !overrides?.noBadge && <WatchBadge item={item} state={overrides?.badge} className={badgeSide} />}
         <ProgressBar value={overrides?.progress ?? progressOf(item)} />
         {onSelect && <SelectMark selected={!!selected} />}
         {overrides?.posterOverlay}

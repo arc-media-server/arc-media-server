@@ -31,6 +31,7 @@
   "editSeasons": {
     "edit": "Edit season",
     "editTitle": "Edit {{season}}",
+    "unavailable": "This season is no longer in the current episode order.",
     "order": "{{season}} · {{order}}",
     "locked": "Anything you change is locked, so refreshes won’t undo it.",
     "name": "Name",

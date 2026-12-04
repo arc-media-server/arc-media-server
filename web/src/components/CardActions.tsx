@@ -17,6 +17,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 export interface CardHover {
   onSelect?: (e: MouseEvent) => void;
   onEdit?: () => void;
+  seasonEdit?: { name: string; onEdit: () => void };
+  menuAtTop?: boolean;
 }
 
 /** Shown while the card is hovered or has focus; each control answers the pointer quickly. */
@@ -75,6 +77,7 @@ export function CardActions({ item, title, hover, landscape, arc, menuOpen, onMe
   const { t } = useTranslation('common');
   const play = usePlayer();
   const [starting, setStarting] = useState(false);
+  const edit = hover.seasonEdit?.onEdit ?? hover.onEdit;
   const playable = !item.unavailable && (item.kind === 'series' || !!item.stream_url);
   const start = async () => {
     if (item.kind !== 'series') return play(nowPlayingFor(item));
@@ -119,24 +122,24 @@ export function CardActions({ item, title, hover, landscape, arc, menuOpen, onMe
           className={cn(
             // About a fifth of the card's width (32–44px), so a small poster's title art stays visible.
             'pointer-events-auto absolute left-1/2 top-1/2 flex size-[clamp(32px,22cqw,44px)] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white shadow-[0_2px_10px_rgb(0_0_0/0.3)] ring-[1.5px] ring-inset ring-white/85 backdrop-blur-sm',
-            'hover:scale-110 hover:bg-accent-strong hover:ring-accent-strong hover:shadow-[0_0_0_4px_rgb(255_255_255/0.2),0_4px_22px_4px_color-mix(in_srgb,var(--accent)_60%,transparent)] focus-visible:bg-accent-strong focus-visible:ring-accent-strong active:scale-100 motion-reduce:hover:scale-100',
+            'hover:scale-105 hover:bg-white hover:text-black hover:ring-white focus-visible:bg-white focus-visible:text-black focus-visible:ring-white active:scale-100 motion-reduce:hover:scale-100',
             reveal,
           )}
         >
           {starting ? <Loader2 className="size-[42%] animate-spin" /> : <Play className="ml-[6%] size-[40%] fill-current" />}
         </button>
       )}
-      {hover.onEdit && (
+      {edit && (
         <button
           type="button"
-          aria-label={t('common:card.edit', { title })}
-          onClick={hover.onEdit}
+          aria-label={hover.seasonEdit ? t('details:editSeasons.editTitle', { season: hover.seasonEdit.name }) : t('common:card.edit', { title })}
+          onClick={edit}
           className={cn(cardIconAction, 'left-1.5')}
         >
           <Pencil className="size-4" />
         </button>
       )}
-      <CardMenu item={item} title={title} open={menuOpen} onOpenChange={onMenuOpen} onRemove={onRemove} />
+      <CardMenu item={item} title={title} open={menuOpen} onOpenChange={onMenuOpen} onRemove={onRemove} onEditSeason={hover.seasonEdit?.onEdit} atTop={hover.menuAtTop} />
     </div>
   );
 }
@@ -146,7 +149,10 @@ export function CardActions({ item, title, hover, landscape, arc, menuOpen, onMe
  * while an action from it finishes or a dialog is open. Results show as a short note here, so
  * they survive the menu closing.
  */
-function CardMenu({ item, title, open, onOpenChange, onRemove }: { item: Item; title: string; open: boolean; onOpenChange: (open: boolean) => void; onRemove?: (item: Item) => void }) {
+function CardMenu({ item, title, open, onOpenChange, onRemove, onEditSeason, atTop }: {
+  item: Item; title: string; open: boolean; onOpenChange: (open: boolean) => void;
+  onRemove?: (item: Item) => void; onEditSeason?: () => void; atTop?: boolean;
+}) {
   const { t } = useTranslation('common');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -161,12 +167,12 @@ function CardMenu({ item, title, open, onOpenChange, onRemove }: { item: Item; t
         <button
           type="button"
           aria-label={t('common:card.more', { title })}
-          className={cn(cardIconAction, 'right-1.5 data-[state=open]:bg-white/20 data-[state=open]:opacity-100')}
+          className={cn(cardIconAction, 'right-1.5 data-[state=open]:bg-white/20 data-[state=open]:opacity-100', atTop && 'bottom-auto top-1.5')}
         >
           <MoreVertical className="size-4" />
         </button>
       </DropdownMenuTrigger>
-      {(open || busy) && <CardMenuBody item={item} open={open} onBusy={setBusy} onNote={setNote} onRemove={onRemove} />}
+      {(open || busy) && <CardMenuBody item={item} open={open} onBusy={setBusy} onNote={setNote} onRemove={onRemove} onEditSeason={onEditSeason} />}
       {note && (
         <p role="status" className="fixed inset-x-0 bottom-6 z-50 mx-auto w-fit max-w-[calc(100vw-32px)] rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background shadow-2xl">
           {note}
@@ -176,7 +182,10 @@ function CardMenu({ item, title, open, onOpenChange, onRemove }: { item: Item; t
   );
 }
 
-function CardMenuBody({ item, open, onBusy, onNote, onRemove }: { item: Item; open: boolean; onBusy: (busy: boolean) => void; onNote: (note: string) => void; onRemove?: (item: Item) => void }) {
+function CardMenuBody({ item, open, onBusy, onNote, onRemove, onEditSeason }: {
+  item: Item; open: boolean; onBusy: (busy: boolean) => void; onNote: (note: string) => void;
+  onRemove?: (item: Item) => void; onEditSeason?: () => void;
+}) {
   const { t } = useTranslation('titles');
   const admin = useIsAdmin();
   const queue = useQueueActions(item);
@@ -219,7 +228,7 @@ function CardMenuBody({ item, open, onBusy, onNote, onRemove }: { item: Item; op
             item={item}
             admin={admin}
             playable={playable}
-            onOpen={dialogs.open}
+            onOpen={dialog => { if (dialog === 'edit' && onEditSeason) onEditSeason(); else dialogs.open(dialog); }}
             onRefresh={() => refresh.mutate()}
             refreshing={refresh.isPending}
             onAnalyze={analysis.analyze}

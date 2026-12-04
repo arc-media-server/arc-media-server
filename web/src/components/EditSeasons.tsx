@@ -37,7 +37,7 @@ export function EditSeasonDialog({ trigger, ...props }: EditSeasonProps & { trig
   );
 }
 
-function EditSeasonForm({ item, season, orderingId, orderingName, onDone }: EditSeasonProps & { onDone: () => void }) {
+export function EditSeasonForm({ item, season, orderingId, orderingName, onDone }: EditSeasonProps & { onDone: () => void }) {
   const { t } = useTranslation('details');
   const qc = useQueryClient();
   // The display label can be a number even when the provider has a season name.
