@@ -41,19 +41,31 @@ test('Home cards keep per-title actions without bulk selection and libraries sti
   await card.hover();
   const play = card.getByRole('button', { name: 'Play ' + item.title, exact: true });
   const edit = card.getByRole('button', { name: 'Edit ' + item.title, exact: true });
+  const triangleBounds = () => play.evaluate(button => {
+    const { x, y } = button.getBoundingClientRect();
+    const icon = button.querySelector('svg')!.getBoundingClientRect();
+    return [icon.x - x, icon.y - y, icon.width, icon.height].map(n => Math.round(n * 100) / 100);
+  });
+  const initialTriangle = await triangleBounds();
   await play.hover();
   await expect(play).toHaveCSS('color', 'rgb(0, 0, 0)');
   await expect(play).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(play).toHaveCSS('box-shadow', /0px 4px 22px 4px/);
+  expect(await triangleBounds()).toEqual(initialTriangle);
   await page.mouse.move(0, 0);
   await edit.focus();
   await edit.press('Shift+Tab');
   await expect(play).toBeFocused();
   await expect(play).toHaveCSS('color', 'rgb(0, 0, 0)');
+  await expect(play).toHaveCSS('outline-width', '1px');
+  expect(await triangleBounds()).toEqual(initialTriangle);
   await edit.click();
   await expect(page.getByRole('dialog', { name: 'Edit', exact: true })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await card.getByRole('button', { name: 'More for ' + item.title, exact: true }).click();
   await expect(page.getByRole('menuitem', { name: /mark as watched/i })).toBeVisible();
+  await expect(page.getByRole('menu')).toHaveCSS('min-width', '208px');
+  await expect(page.getByRole('menu')).toHaveCSS('max-width', '224px');
   await page.keyboard.press('Escape');
   for (const style of ['poster', 'thumb', 'arc']) {
     expect((await page.request.patch('/api/me/prefs', { data: { home: [{ id: `recent:${lib.id}`, style }] } })).ok()).toBe(true);

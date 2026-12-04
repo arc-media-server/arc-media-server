@@ -385,7 +385,11 @@ test('season posters offer direct editing and season-specific actions', async ({
   await showEditor.getByRole('button', { name: 'Cancel', exact: true }).click();
   const more = page.getByRole('button', { name: 'More for Season 1', exact: true });
   await more.click();
-  await expect(page.getByRole('menuitem', { name: 'Play all episodes', exact: true })).toBeEnabled();
+  const playSeason = page.getByRole('menuitem', { name: 'Play all episodes', exact: true });
+  await expect(playSeason).toBeEnabled();
+  await expect(page.getByRole('menu')).toHaveCSS('min-width', '208px');
+  await expect(page.getByRole('menu')).toHaveCSS('max-width', '224px');
+  await expect(playSeason.locator('svg')).toHaveCSS('width', '16px');
   await expect(page.getByRole('menuitem', { name: 'Shuffle Season', exact: true })).toBeEnabled();
   await expect(page.getByRole('menuitem', { name: /edit/i })).toHaveCount(0);
   const seasonsAPI = async (): Promise<SeasonsResponse> => (await page.request.get(`/api/series/${series.id}/seasons`)).json();
@@ -394,10 +398,10 @@ test('season posters offer direct editing and season-specific actions', async ({
   const seasonIndex = (await seasonsAPI()).seasons.findIndex(season => season.season_number === 1);
   const marked = [...before];
   marked[seasonIndex] = 2;
-  await page.getByRole('menuitem', { name: 'Mark Season as Watched', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Mark as Watched', exact: true }).click();
   await expect.poll(watched).toEqual(marked);
   await more.click();
-  const unwatch = page.getByRole('menuitem', { name: 'Mark Season as Unwatched', exact: true });
+  const unwatch = page.getByRole('menuitem', { name: 'Mark as Unwatched', exact: true });
   await expect(unwatch).toBeEnabled();
   await unwatch.click();
   await expect.poll(watched).toEqual(before);
