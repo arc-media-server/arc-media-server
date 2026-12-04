@@ -148,26 +148,7 @@ export function applySeasonArtwork(seriesId: string, season: number, change: Art
   return api.chooseSeasonArtwork(seriesId, season, 'path' in change ? change.path : null, orderingId);
 }
 
-/** A season's poster tile image: a pending change if there is one, else the poster in use. */
-export function SeasonPosterThumb({ seriesId, orderingId, season, image, change }: { seriesId: string; orderingId?: number; season: number; image?: string; change?: ArtworkChange }) {
-  const { t } = useTranslation('metadata');
-  const src = change ? ('file' in change ? change.preview : undefined) : image;
-  if (src) return <img src={src} alt="" loading="lazy" className="size-full object-cover" />;
-  if (change && 'path' in change) return <PendingThumb seriesId={seriesId} orderingId={orderingId} season={season} path={change.path} />;
-  return (
-    <span className="flex size-full items-center justify-center p-2 text-center text-xs text-subtle">
-      {change && 'automatic' in change ? t("metadata:chooseArtwork.automatic") : t("metadata:chooseArtwork.showPoster")}
-    </span>
-  );
-}
-
-/** The thumbnail of a TMDB poster picked for a season, looked up from the season's choices. */
-function PendingThumb({ seriesId, orderingId, season, path }: { seriesId: string; orderingId?: number; season: number; path: string }) {
-  const choices = useQuery({ queryKey: ['artwork', seriesId, 'season', orderingId, season], queryFn: () => api.seasonArtwork(seriesId, season, orderingId) });
-  const img = choices.data?.posters.find((p) => p.path === path);
-  return img ? <img src={img.thumb} alt="" className="size-full object-cover" /> : null;
-}
-
+/** Stages a provider poster, upload or return to automatic artwork for one season. */
 export function SeasonPicker({
   item,
   orderingId,

@@ -27,6 +27,9 @@ const reveal =
 const iconButton =
   'pointer-events-auto absolute bottom-1.5 flex size-8 items-center justify-center rounded-full text-white/90 drop-shadow-[0_1px_3px_rgb(0_0_0/0.6)] hover:bg-white/20 hover:text-white hover:drop-shadow-none hover:backdrop-blur-sm focus-visible:bg-white/20 focus-visible:text-white active:bg-white/30';
 
+export const cardIconAction = cn(iconButton, reveal);
+export const cardActionLayer = 'pointer-events-none absolute inset-x-0 top-0 z-10 transition-transform duration-300 ease-smooth group-hover:-translate-y-1 motion-reduce:transition-none';
+
 /**
  * The select circle, the same control on hover and while choosing titles: a crisp white ring on a
  * dark disc (so it reads on light and dark posters), the height of the unwatched count opposite.
@@ -88,7 +91,7 @@ export function CardActions({ item, title, hover, landscape, arc, menuOpen, onMe
       className={cn(
         // Rides up with the artwork on hover, so the controls stay lined up with the badge.
         // A size container, so Play keeps its proportion to the card at every card size.
-        '@container pointer-events-none absolute inset-x-0 top-0 z-10 transition-transform duration-300 ease-smooth group-hover:-translate-y-1 motion-reduce:transition-none',
+        '@container', cardActionLayer,
         arc ? 'aspect-[4/3]' : landscape ? 'aspect-video' : 'aspect-[2/3]',
       )}
     >
@@ -128,7 +131,7 @@ export function CardActions({ item, title, hover, landscape, arc, menuOpen, onMe
           type="button"
           aria-label={t('common:card.edit', { title })}
           onClick={hover.onEdit}
-          className={cn(iconButton, 'left-1.5', reveal)}
+          className={cn(cardIconAction, 'left-1.5')}
         >
           <Pencil className="size-4" />
         </button>
@@ -158,7 +161,7 @@ function CardMenu({ item, title, open, onOpenChange, onRemove }: { item: Item; t
         <button
           type="button"
           aria-label={t('common:card.more', { title })}
-          className={cn(iconButton, 'right-1.5 data-[state=open]:bg-white/20 data-[state=open]:opacity-100', reveal)}
+          className={cn(cardIconAction, 'right-1.5 data-[state=open]:bg-white/20 data-[state=open]:opacity-100')}
         >
           <MoreVertical className="size-4" />
         </button>

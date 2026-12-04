@@ -4,15 +4,13 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Lock, LockOpen } from 'lucide-react';
 import { api, type ArtworkType, type Item, type ItemEdit, type LockableField, type SourceOrdering, type SeasonLabelMode, type Ordering, type SeasonsResponse, type OrderingsResponse } from '@/lib/api';
-import { applyArtwork, applySeasonArtwork, ArtworkPanel, type ArtworkChange } from '@/components/ChooseArtwork';
-import { SeasonsPanel, seasonEdit, type SeasonText } from '@/components/EditSeasons';
+import { applyArtwork, ArtworkPanel, type ArtworkChange } from '@/components/ChooseArtwork';
 import { orderings } from '@/components/LibraryEditor';
 import { useLibraries } from '@/components/Sidebar';
 import { ChipInput } from '@/components/ChipInput';
 import { MarkersPanel, type MarkerEdit } from '@/components/MarkersPanel';
 import { EpisodeOrderingFields } from '@/components/EpisodeOrdering';
 import { CompareOrdersDialog } from '@/components/CompareOrders';
-import { useIsAdmin } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
@@ -81,7 +79,6 @@ function EditForm({ item, onDone }: { item: Item; onDone: () => void }) {
   };
   const artworkLabels = { poster: t('details:artwork.poster'), backdrop: t('details:artwork.backdrop'), logo: t('details:artwork.logo') };
   const qc = useQueryClient();
-  const admin = useIsAdmin();
   const [comparing,setComparing] = useState(false);
   const orders = useQuery({ queryKey:['orderings',item.id],queryFn:()=>api.orderings(item.id),enabled:item.kind==='series' });
   const [display,setDisplay] = useState<number|undefined>(undefined);
@@ -115,28 +112,17 @@ function EditForm({ item, onDone }: { item: Item; onDone: () => void }) {
 
   // Movies and shows have artwork to choose; episodes just their details.
   // Episodes and movies also have their skip markers.
-  const tabs: ('details' | ArtworkType | 'seasons' | 'markers' | 'ordering')[] =
+  const tabs: ('details' | ArtworkType | 'markers' | 'ordering')[] =
     item.kind === 'episode'
       ? ['details', 'poster', 'markers']
       : item.kind === 'series'
-        ? ['details', 'ordering', 'poster', 'backdrop', 'logo', 'seasons']
+        ? ['details', 'ordering', 'poster', 'backdrop', 'logo']
         : ['details', 'poster', 'backdrop', 'logo', 'markers'];
   const [markerEdit, setMarkerEdit] = useState<{ edit: MarkerEdit | null; valid: boolean }>({ edit: null, valid: true });
   const [tab, setTab] = useState<(typeof tabs)[number]>('details');
   const [art, setArt] = useState<Partial<Record<ArtworkType, ArtworkChange>>>({});
-  const [seasonArt, setSeasonArt] = useState<Record<number, ArtworkChange>>({});
-  // Season names and summaries belong to the episode order being viewed, as on the show's page.
-  const seasonView = useQuery({ queryKey: ['seasons', item.id, true], queryFn: () => api.seasons(item.id, { missing: true }),
-    select: data => ({ ...data, seasons: data.seasons.map(season => ({ ...season, name: season.metadata_name ?? season.name })) }),
-    enabled: admin && item.kind === 'series' });
-  const [seasonText, setSeasonText] = useState<Record<number, SeasonText>>({});
-  const seasonNamesValid = Object.values(seasonText).every((s) => s.name.trim());
-  const [saving, setSaving] = useState<'details' | 'markers' | ArtworkType | 'unlocked' | { season: string } | { seasonText: string }>('details');
+  const [saving, setSaving] = useState<'details' | 'markers' | ArtworkType | 'unlocked'>('details');
   const savingLabels = { details: t('details:saving.details'), markers: t('details:saving.markers'), poster: t('details:saving.poster'), backdrop: t('details:saving.backdrop'), logo: t('details:saving.logo'), unlocked: t('details:saving.unlocked') };
-  const savingLabel =
-    typeof saving !== 'object' ? savingLabels[saving]
-    : 'seasonText' in saving ? t('details:saving.seasonText', { season: saving.seasonText })
-    : t('details:saving.season', { season: saving.season });
 
   const save = useMutation({
     mutationFn: async () => {
@@ -185,16 +171,6 @@ function EditForm({ item, onDone }: { item: Item; onDone: () => void }) {
         if (!change) continue;
         setSaving(type);
         updated = await applyArtwork(item.id, type, change);
-      }
-      for (const [n, text] of Object.entries(seasonText)) {
-        const season = seasonView.data?.seasons.find((s) => s.season_number === Number(n));
-        if (!season) continue;
-        setSaving({ seasonText: season.name });
-        await api.editSeason(item.id, season.season_number, seasonView.data?.ordering?.id, seasonEdit(season, text));
-      }
-      for (const [season, change] of Object.entries(seasonArt)) {
-        setSaving({ season });
-        await applySeasonArtwork(item.id, Number(season), change, seasonView.data?.ordering?.id);
       }
       // Fields just unlocked should go back to the online value straight away.
       if (initialItem.locked_fields.some((f) => !locked.has(f))) {
@@ -253,12 +229,12 @@ function EditForm({ item, onDone }: { item: Item; onDone: () => void }) {
       }
       footer={
         <>
-          {save.isPending && <span role="status" className="mr-auto text-sm text-muted">{savingLabel}</span>}
+          {save.isPending && <span role="status" className="mr-auto text-sm text-muted">{savingLabels[saving]}</span>}
           {save.error && <div role="alert" className="mr-auto text-sm text-warning"><p>{save.error.message}</p><Button variant="ghost" onClick={()=>save.mutate()} disabled={save.isPending}>{t("details:editDetails.retry")}</Button></div>}
           <DialogClose asChild>
             <Button variant="ghost" disabled={save.isPending}>{t("details:editDetails.cancel")}</Button>
           </DialogClose>
-          <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || !values.title?.trim() || !markerEdit.valid || !seasonNamesValid}>
+          <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || !values.title?.trim() || !markerEdit.valid}>
             {save.isPending && <Loader2 className="animate-spin" />} {t("details:editDetails.save")}</Button>
         </>
       }
@@ -275,8 +251,8 @@ function EditForm({ item, onDone }: { item: Item; onDone: () => void }) {
               onClick={() => setTab(tabId)}
               className={cn('shrink-0 whitespace-nowrap rounded-full px-3.5 py-1 text-[13px] font-medium transition-colors', tab === tabId ? 'bg-foreground text-background' : 'text-muted hover:text-foreground')}
             >
-              {tabId === 'ordering' ? t("details:editDetails.metadataOrdering") : tabId === 'details' ? t("details:editDetails.details") : tabId === 'seasons' ? t("details:editDetails.seasons") : tabId === 'markers' ? t("details:editDetails.skipMarkers") : item.kind === 'episode' ? t("details:editDetails.thumbnail") : artworkLabels[tabId]}
-              {(tabId === 'seasons' ? Object.keys(seasonArt).length + Object.keys(seasonText).length > 0 : tabId === 'markers' ? !!markerEdit.edit : tabId !== 'details' && tabId !== 'ordering' && art[tabId]) && <span className="ml-1.5 inline-block size-1.5 rounded-full bg-accent align-middle" aria-label={t("details:editDetails.changed")} />}
+              {tabId === 'ordering' ? t("details:editDetails.metadataOrdering") : tabId === 'details' ? t("details:editDetails.details") : tabId === 'markers' ? t("details:editDetails.skipMarkers") : item.kind === 'episode' ? t("details:editDetails.thumbnail") : artworkLabels[tabId]}
+              {(tabId === 'markers' ? !!markerEdit.edit : tabId !== 'details' && tabId !== 'ordering' && art[tabId]) && <span className="ml-1.5 inline-block size-1.5 rounded-full bg-accent align-middle" aria-label={t("details:editDetails.changed")} />}
             </button>
           ))}
         </div>
@@ -319,33 +295,8 @@ function EditForm({ item, onDone }: { item: Item; onDone: () => void }) {
 
       </div>}
       {comparing && <CompareOrdersDialog seriesId={item.id} orderings={orders.data?.orderings ?? []} current={selectedDisplay} staged open onOpenChange={setComparing} onUse={chooseDisplay} />}
-      {tab === 'seasons' && (
-        <SeasonsPanel
-          item={item}
-          view={seasonView.data}
-          error={seasonView.error}
-          art={seasonArt}
-          onArt={(n, c) =>
-            setSeasonArt((prev) => {
-              const next = { ...prev };
-              if (c) next[n] = c;
-              else delete next[n];
-              return next;
-            })
-          }
-          text={seasonText}
-          onText={(n, v) =>
-            setSeasonText((prev) => {
-              const next = { ...prev };
-              if (v) next[n] = v;
-              else delete next[n];
-              return next;
-            })
-          }
-        />
-      )}
       {tab === 'markers' && <MarkersPanel item={item} onChange={(edit, valid) => setMarkerEdit({ edit, valid })} />}
-      {tab !== 'details' && tab !== 'seasons' && tab !== 'markers' && tab !== 'ordering' && (
+      {tab !== 'details' && tab !== 'markers' && tab !== 'ordering' && (
         <ArtworkPanel item={item} type={tab} change={art[tab]} onChange={(c) => setArt((prev) => ({ ...prev, [tab]: c }))} />
       )}
       <form

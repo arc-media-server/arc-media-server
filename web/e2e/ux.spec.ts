@@ -1064,13 +1064,9 @@ test('season posters belong to the episode order the show is shown in', async ({
   const aired = orderings.find((o: { source: string }) => o.source === 'tmdb_aired');
   expect((await page.request.put(`/api/series/${item.id}/display-ordering`, { data: { ordering_id: story.id } })).ok()).toBe(true);
   await page.goto('/series/' + item.id);
-  await page.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Edit…', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Edit', exact: true });
-  await dialog.getByRole('tab', { name: 'Seasons', exact: true }).click();
-  await expect(dialog.getByText(/Pick a season to change its name, summary or poster in the Story Order order/)).toBeVisible();
-  await expect(dialog.getByText('Season posters (aired seasons)', { exact: true })).toHaveCount(0);
-  await dialog.getByRole('button', { name: /Story Season/ }).click();
+  await page.getByRole('button', { name: /^Edit Story Season/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit season', exact: true });
+  await expect(dialog.getByText(/Story Season · Story Order/)).toBeVisible();
   await expect(dialog.getByRole('heading', { name: 'Poster', exact: true })).toBeVisible();
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=', 'base64');
   await dialog.locator('input[type=file]').setInputFiles({ name: 'story.png', mimeType: 'image/png', buffer: png });

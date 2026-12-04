@@ -7,7 +7,6 @@
     "inheritSeasonLabels": "Use library setting",
     "metadataOrdering": "Metadata & ordering",
     "details": "Details",
-    "seasons": "Seasons",
     "skipMarkers": "Skip Markers",
     "thumbnail": "Thumbnail",
     "changed": "changed",
@@ -30,17 +29,14 @@
     "addLabel": "Add a label"
   },
   "editSeasons": {
-    "allSeasons": "All seasons",
-    "pick": "Pick a season to change its name, summary or poster in the {{order}} order you’re viewing. Posters show on home rows set to season posters and in Recently Added.",
+    "edit": "Edit season",
+    "editTitle": "Edit {{season}}",
+    "order": "{{season}} · {{order}}",
     "locked": "Anything you change is locked, so refreshes won’t undo it.",
     "name": "Name",
     "summary": "Summary",
     "noSummaryYet": "No summary yet",
-    "poster": "Poster",
-    "changed": "changed",
-    "changedLabel": "Changed",
-    "episodes_one": "{{count}} episode",
-    "episodes_other": "{{count}} episodes"
+    "poster": "Poster"
   },
   "episodeOrdering": {
     "displayOrder": "Display order",

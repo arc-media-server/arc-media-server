@@ -2,7 +2,7 @@ import { useState, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Check, Trash2 } from 'lucide-react';
-import { CardActions, CardScrim, selectCircle, type CardHover } from './CardActions';
+import { CardActions, CardScrim, cardActionLayer, selectCircle, type CardHover } from './CardActions';
 import type { Item } from '@/lib/api';
 import { itemHref, posterUrl, type Collection } from '@/lib/api';
 import { CollectionCard } from '@/components/Collections';
@@ -45,6 +45,7 @@ export function PosterCard({
   onSelect,
   selected,
   hover,
+  posterActions,
 }: {
   item: Item;
   className?: string;
@@ -56,6 +57,8 @@ export function PosterCard({
   selected?: boolean;
   /** Actions shown on hover (Play, ⋯, and for the server owner select and edit). */
   hover?: CardHover;
+  /** Actions for a card that opens a season, with buttons outside the poster link. */
+  posterActions?: ReactNode;
 }) {
   const { t } = useTranslation('common');
   const isEpisode = item.kind === 'episode';
@@ -74,7 +77,7 @@ export function PosterCard({
       >
         <Artwork src={image} alt={title} fallbackTitle={title} icon={item.kind === 'movie' ? 'film' : 'tv'} />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/0 via-transparent to-white/5 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-        {hover && !onSelect && <CardScrim />}
+        {(hover || posterActions) && !onSelect && <CardScrim />}
         {item.unavailable ? (
           <span className="absolute right-1.5 top-1.5 flex max-w-[calc(100%-12px)] items-center gap-1 rounded-full bg-black/80 px-2 py-1 text-[11px] font-semibold text-white" title={t('card.unavailable')}>
             <Trash2 className="size-3 shrink-0" aria-hidden="true" />
@@ -97,6 +100,7 @@ export function PosterCard({
       onContextMenu={hover && !onSelect ? (e) => { e.preventDefault(); setMenuOpen(true); } : undefined}>
       {onRemove && !(hover && !onSelect) && <ContinueCardMenu item={item} onRemove={onRemove} />}
       {hover && !onSelect && <CardActions item={item} title={title} hover={hover} landscape={false} menuOpen={menuOpen} onMenuOpen={setMenuOpen} onRemove={onRemove} />}
+      {posterActions && !onSelect && <div className={cn(cardActionLayer, 'aspect-[2/3]')}>{posterActions}</div>}
       {onSelect ? (
         <button type="button" onClick={onSelect} aria-pressed={!!selected} className="block w-full cursor-pointer text-left outline-none">
           {card}

@@ -1,7 +1,7 @@
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router';
 import { motion } from 'motion/react';
-import { Shuffle } from 'lucide-react';
+import { Pencil, Shuffle } from 'lucide-react';
 import { seasonHref } from '@/lib/api';
 import { nextToPlay } from '@/lib/next-episode';
 import { cn } from '@/lib/utils';
@@ -17,6 +17,7 @@ import { nowPlayingFor, usePlayer } from '@/components/Player';
 import { PlaybackOptionsButton } from '@/components/PlaybackOptions';
 import { Button } from '@/components/ui/button';
 import { WatchedButton } from '@/components/WatchedButton';
+import { EditSeasonDialog } from '@/components/EditSeasons';
 import { EpisodeRow, PlayButton, useSeasons } from '@/pages/Series';
 
 /**
@@ -86,6 +87,14 @@ export function SeasonPage() {
               </Button>
             )}
             {available.length > 0 && <WatchedButton itemId={series.id} season={current!.season_number} watched={watched} />}
+            {admin && current && <EditSeasonDialog
+              key={`${series.id}-${data.ordering?.id}-${current.season_number}`}
+              item={series}
+              season={current}
+              orderingId={data.ordering?.id}
+              orderingName={data.ordering?.name}
+              trigger={<Button variant="secondary" size="lg"><Pencil /> {t('details:editSeasons.edit')}</Button>}
+            />}
           </div>
         )}
         {current?.overview && (

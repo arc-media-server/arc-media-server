@@ -1,101 +1,104 @@
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft } from 'lucide-react';
-import { api, type Item, type Season, type SeasonArt, type SeasonsResponse } from '@/lib/api';
+import { useEffect, useState, type ReactElement } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, type Item, type Season } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { SeasonPicker, SeasonPosterThumb, type ArtworkChange } from '@/components/ChooseArtwork';
+import { applySeasonArtwork, SeasonPicker, type ArtworkChange } from '@/components/ChooseArtwork';
 import { LockToggle } from '@/components/EditDetails';
+import { ErrorNotice } from '@/components/Page';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { inputClass } from '@/components/ui/field';
 
 type SeasonField = 'name' | 'overview';
+type SeasonText = { name: string; overview: string; locked: SeasonField[] };
 
-/** A season's name and summary as edited, waiting for the Edit dialog's Save. */
-export type SeasonText = { name: string; overview: string; locked: SeasonField[] };
-
-/** The fields to send for a season's edit, or nothing when it matches what's saved. */
-export function seasonEdit(season: Season, text: SeasonText) {
+function seasonEdit(season: Season, text: SeasonText) {
   const edit: { name?: string; overview?: string; locked_fields: string[] } = { locked_fields: text.locked };
   if (text.name.trim() !== season.name) edit.name = text.name.trim();
   if (text.overview.trim() !== (season.overview ?? '')) edit.overview = text.overview.trim();
   return edit;
 }
 
-/**
- * The Edit dialog's Seasons tab: pick a season of the episode order being viewed to change its
- * name and summary (locked once edited, so refreshes keep them) and its poster. Each order keeps
- * its own season posters; Home and Recently Added show the ones of the order the show uses.
- */
-export function SeasonsPanel({
-  item,
-  view,
-  error,
-  art,
-  onArt,
-  text,
-  onText,
-}: {
+type EditSeasonProps = {
   item: Item;
-  /** The show's seasons in the order being viewed. */
-  view?: SeasonsResponse;
-  error?: Error | null;
-  art: Record<number, ArtworkChange>;
-  onArt: (season: number, change: ArtworkChange | undefined) => void;
-  text: Record<number, SeasonText>;
-  onText: (season: number, text: SeasonText | undefined) => void;
-}) {
-  const { t } = useTranslation('details');
-  const orderingId = view?.ordering?.id;
-  const posters = useQuery({ queryKey: ['artwork', item.id, 'seasons', orderingId], queryFn: () => api.seasonArt(item.id, orderingId), enabled: !!view });
-  const [open, setOpen] = useState<number | null>(null);
-  const season = view?.seasons.find((s) => s.season_number === open);
-  const posterOf = (n: number): SeasonArt | undefined => posters.data?.seasons.find((s) => s.season_number === n);
+  season: Season;
+  orderingId?: number;
+  orderingName?: string;
+};
 
-  if (season) {
-    const poster = posterOf(season.season_number);
-    return (
-      <div>
-        <button type="button" onClick={() => setOpen(null)} className="mb-3 flex items-center gap-1 text-[13px] font-medium text-muted hover:text-foreground">
-          <ChevronLeft className="size-4" /> {t('details:editSeasons.allSeasons')}</button>
-        <SeasonTextFields season={season} text={text[season.season_number]} onChange={(v) => onText(season.season_number, v)} />
+export function EditSeasonDialog({ trigger, ...props }: EditSeasonProps & { trigger: ReactElement }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {open && <EditSeasonForm {...props} onDone={() => setOpen(false)} />}
+    </Dialog>
+  );
+}
+
+function EditSeasonForm({ item, season, orderingId, orderingName, onDone }: EditSeasonProps & { onDone: () => void }) {
+  const { t } = useTranslation('details');
+  const qc = useQueryClient();
+  // The display label can be a number even when the provider has a season name.
+  const [original] = useState(() => ({ ...season, name: season.metadata_name ?? season.name }));
+  const [text, setText] = useState<SeasonText>();
+  const [art, setArt] = useState<ArtworkChange>();
+  const [uploading, setUploading] = useState(false);
+  const preview = art && 'file' in art ? art.preview : undefined;
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  const posters = useQuery({ queryKey: ['artwork', item.id, 'seasons', orderingId], queryFn: () => api.seasonArt(item.id, orderingId) });
+  const poster = posters.data?.seasons.find((s) => s.season_number === original.season_number);
+  const valid = !!(text?.name ?? original.name).trim();
+  const save = useMutation({
+    mutationFn: async () => {
+      if (text) await api.editSeason(item.id, original.season_number, orderingId, seasonEdit(original, text));
+      if (art) {
+        setUploading(true);
+        await applySeasonArtwork(item.id, original.season_number, art, orderingId);
+      }
+    },
+    onSettled: async (_, error) => {
+      setUploading(false);
+      await Promise.all(['seasons', 'artwork', 'continue', 'next-up', 'items', 'featured'].map(key => qc.invalidateQueries({ queryKey: [key] })));
+      if (!error) onDone();
+    },
+  });
+
+  return (
+    <DialogContent
+      title={t('details:editSeasons.edit')}
+      description={orderingName ? t('details:editSeasons.order', { season: season.name, order: orderingName }) : season.name}
+      className="w-[min(820px,calc(100vw-32px))]"
+      footer={
+        <>
+          {save.isPending && <span role="status" className="mr-auto text-sm text-muted">{uploading
+            ? t('details:saving.season', { season: original.name }) : t('details:saving.seasonText', { season: original.name })}</span>}
+          <DialogClose asChild><Button variant="ghost" disabled={save.isPending}>{t('details:editDetails.cancel')}</Button></DialogClose>
+          <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || (!text && !art) || !valid}>
+            {t('details:editDetails.save')}
+          </Button>
+        </>
+      }
+    >
+      <ErrorNotice error={save.error} busy={save.isPending} onRetry={valid && (text || art) ? () => save.mutate() : undefined} />
+      <fieldset disabled={save.isPending}>
+        <SeasonTextFields season={original} text={text} onChange={setText} />
         <div className="mt-6 border-t border-border pt-5">
           <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t('details:editSeasons.poster')}</h3>
-          <SeasonPicker
+          <ErrorNotice error={posters.error} onRetry={() => void posters.refetch()} />
+          {posters.isPending && <div className="h-32 animate-pulse rounded-2xl bg-surface-2" />}
+          {posters.data && <SeasonPicker
             item={item}
             orderingId={orderingId}
-            season={{ season_number: season.season_number, name: season.name, chosen: poster?.chosen ?? false, local: poster?.local ?? false }}
-            change={art[season.season_number]}
-            onChange={(c) => onArt(season.season_number, c)}
-          />
+            season={{ season_number: original.season_number, name: original.name, chosen: poster?.chosen ?? false, local: poster?.local ?? false }}
+            change={art}
+            onChange={setArt}
+          />}
         </div>
-      </div>
-    );
-  }
-  return (
-    <div>
-      <p className="mb-4 text-[13px] text-muted">
-        {t('details:editSeasons.pick', { order: view?.ordering?.name })}
-      </p>
-      {error && <p className="text-sm text-warning">{error.message}</p>}
-      {!view && !error && <div className="h-64 animate-pulse rounded-2xl bg-surface-2" />}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3 pb-2">
-        {view?.seasons.map((s) => {
-          const changed = !!text[s.season_number] || !!art[s.season_number];
-          return (
-            <button key={s.season_number} type="button" onClick={() => setOpen(s.season_number)} className="group text-left">
-              <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-surface-2 ring-1 ring-border transition-all group-hover:-translate-y-0.5 group-hover:ring-2 group-hover:ring-accent/60">
-                <SeasonPosterThumb seriesId={item.id} orderingId={orderingId} season={s.season_number} image={posterOf(s.season_number)?.image ?? s.poster} change={art[s.season_number]} />
-                {changed && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-accent shadow" aria-label={t('details:editSeasons.changed')} />}
-              </div>
-              <p className="mt-1.5 truncate text-[13px] font-medium">{text[s.season_number]?.name.trim() || s.name}</p>
-              <p className="text-xs text-subtle">
-                {changed ? t('details:editSeasons.changedLabel') : t('details:editSeasons.episodes', { count: s.episodes.length })}
-              </p>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+      </fieldset>
+    </DialogContent>
   );
 }
 

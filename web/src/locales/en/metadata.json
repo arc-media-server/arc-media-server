@@ -3,7 +3,6 @@
     "automatic": "Automatic",
     "upload": "Upload…",
     "yourUpload": "Your upload",
-    "showPoster": "Show poster",
     "posterAutomatic": "Arc will go back to choosing the poster itself when you save.",
     "posterUpload": "Your poster will be uploaded when you save.",
     "posterLocal": "Arc is using the poster image in this title's folder. Choosing one here replaces it in Arc (the file isn't changed).",
