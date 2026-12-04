@@ -385,7 +385,10 @@ test('season posters offer direct editing and season-specific actions', async ({
   await showEditor.getByRole('button', { name: 'Cancel', exact: true }).click();
   const more = page.getByRole('button', { name: 'More for Season 1', exact: true });
   await more.click();
-  await expect(page.getByRole('menuitem', { name: 'Play all episodes', exact: true })).toBeEnabled();
+  const playSeason = page.getByRole('menuitem', { name: 'Play all episodes', exact: true });
+  await expect(playSeason).toBeEnabled();
+  await expect(page.getByRole('menu')).toHaveCSS('min-width', '208px');
+  await expect(playSeason.locator('svg')).toHaveCSS('width', '16px');
   await expect(page.getByRole('menuitem', { name: 'Shuffle Season', exact: true })).toBeEnabled();
   await expect(page.getByRole('menuitem', { name: /edit/i })).toHaveCount(0);
   const seasonsAPI = async (): Promise<SeasonsResponse> => (await page.request.get(`/api/series/${series.id}/seasons`)).json();

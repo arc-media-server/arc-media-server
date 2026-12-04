@@ -121,12 +121,13 @@ export function CardActions({ item, title, hover, landscape, arc, menuOpen, onMe
           disabled={starting}
           className={cn(
             // About a fifth of the card's width (32–44px), so a small poster's title art stays visible.
-            'pointer-events-auto absolute left-1/2 top-1/2 flex size-[clamp(32px,22cqw,44px)] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white shadow-[0_2px_10px_rgb(0_0_0/0.3)] ring-[1.5px] ring-inset ring-white/85 backdrop-blur-sm',
-            'hover:scale-105 hover:bg-white hover:text-black hover:ring-white focus-visible:bg-white focus-visible:text-black focus-visible:ring-white active:scale-100 motion-reduce:hover:scale-100',
+            'pointer-events-auto absolute left-1/2 top-1/2 flex size-[clamp(32px,22cqw,44px)] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/85 bg-black/40 text-white shadow-[0_2px_10px_rgb(0_0_0/0.3)]',
+            'hover:border-white hover:bg-white hover:text-black hover:shadow-none focus-visible:border-white focus-visible:bg-white focus-visible:text-black focus-visible:shadow-none',
             reveal,
+            'focus-visible:outline-1',
           )}
         >
-          {starting ? <Loader2 className="size-[42%] animate-spin" /> : <Play className="ml-[6%] size-[40%] fill-current" />}
+          {starting ? <Loader2 className="size-[42%] animate-spin" /> : <Play className="ml-px size-[18px] fill-current stroke-none" />}
         </button>
       )}
       {edit && (
@@ -223,7 +224,7 @@ function CardMenuBody({ item, open, onBusy, onNote, onRemove, onEditSeason }: {
   return (
     <>
       {open && (
-        <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuContent align="end" className="min-w-52">
           <MoreMenuItems
             item={item}
             admin={admin}
