@@ -424,7 +424,10 @@ test('season posters offer direct editing and season-specific actions', async ({
   await page.getByRole('link', { name: /^The First Run\b/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'The First Run', exact: true })).toBeVisible();
   await expect(page.getByText('A summary written by hand.', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Edit season', exact: true }).click();
+  const editSeason = page.getByRole('button', { name: 'Edit season', exact: true });
+  await expect(editSeason).toHaveText('');
+  await expect(editSeason).toHaveCSS('width', '48px');
+  await editSeason.click();
   await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('The First Run');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   const saved: SeasonsResponse = await (await page.request.get(`/api/series/${series.id}/seasons`)).json();
