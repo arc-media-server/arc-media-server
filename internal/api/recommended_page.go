@@ -31,7 +31,7 @@ func (s *Server) recommendedPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	rows, err := s.recommendedRowsWithLayout(r, lib, recommendedLimit, r.PathValue("row"), layout)
+	rows, err := s.recommendedRowsWithLayout(r, lib, recommendedLimit, recommendedLimit, r.PathValue("row"), layout)
 	if err != nil {
 		s.fail(w, err)
 		return

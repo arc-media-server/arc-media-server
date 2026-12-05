@@ -58,6 +58,38 @@ func TestRecommendedContinuationAndHiddenRows(t *testing.T) {
 	if row.ID == "" || !row.HasMore || len(row.Items) != 20 {
 		t.Fatalf("missing continuation: %+v", row)
 	}
+	w = get(fmt.Sprintf("/api/v1/libraries/%d/recommended?limit=12", lib))
+	var preview recommendedResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &preview); err != nil || w.Code != 200 {
+		t.Fatal(w.Body.String(), err)
+	}
+	var previewFound bool
+	for _, r := range preview.Rows {
+		if r.ID == row.ID {
+			previewFound = true
+			if len(r.Items) != 12 || !r.HasMore || r.ItemsURL != row.ItemsURL {
+				t.Fatalf("unexpected preview: %d items, continued=%t", len(r.Items), r.HasMore)
+			}
+			for i, item := range r.Items {
+				if item.ID != row.Items[i].ID {
+					t.Fatal("preview changed the row order")
+				}
+			}
+			w = get(r.ItemsURL + "?limit=8&offset=12")
+			var next recommendedItemsPage
+			if err := json.Unmarshal(w.Body.Bytes(), &next); err != nil || w.Code != 200 || len(next.Items) != 8 {
+				t.Fatal(w.Body.String(), err)
+			}
+			for i, item := range next.Items {
+				if item.ID != row.Items[12+i].ID {
+					t.Fatal("continuation changed the row order")
+				}
+			}
+		}
+	}
+	if !previewFound {
+		t.Fatal("preview omitted the row")
+	}
 	seen := map[string]bool{}
 	for _, i := range row.Items {
 		seen[i.ID] = true
