@@ -83,9 +83,16 @@ const rediscoverAfter = 182 * 24 * time.Hour
 // daily), and the best rated it hasn't seen. Each row has a type and parameters (name, genre,
 // person_id, role) for the app to title in the viewer's language, plus an English title for apps
 // written before rows had a type; rows without anything are left out.
+// An optional limit of 1–20 reduces the initial items in query-backed rows.
+// Curated rows keep their existing selection. Use items_url to continue a query-backed row.
 func (s *Server) recommended(w http.ResponseWriter, r *http.Request) {
 	lib, ok := s.libraryFromPath(w, r)
 	if !ok {
+		return
+	}
+	preview, _, err := pageBounds(r.URL.Query().Get("limit"), "", recommendedLimit, recommendedLimit)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	started := time.Now()
@@ -94,7 +101,7 @@ func (s *Server) recommended(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	rows, err := s.recommendedRowsWithLayout(r, lib, recommendedLimit, "", layout)
+	rows, err := s.recommendedRowsWithLayout(r, lib, recommendedLimit, preview, "", layout)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -123,10 +130,10 @@ func (s *Server) recommendedRowsLimitTarget(r *http.Request, lib *store.Library,
 	if err != nil {
 		return nil, err
 	}
-	return s.recommendedRowsWithLayout(r, lib, limit, targetID, layout)
+	return s.recommendedRowsWithLayout(r, lib, limit, limit, targetID, layout)
 }
 
-func (s *Server) recommendedRowsWithLayout(r *http.Request, lib *store.Library, limit int, targetID string, layout []recommendedLook) ([]recommendedRow, error) {
+func (s *Server) recommendedRowsWithLayout(r *http.Request, lib *store.Library, limit, queryLimit int, targetID string, layout []recommendedLook) ([]recommendedRow, error) {
 	hidden := map[string]bool{}
 	for _, look := range layout {
 		if _, seen := hidden[look.Type]; !seen {
@@ -198,7 +205,7 @@ func (s *Server) recommendedRowsWithLayout(r *http.Request, lib *store.Library, 
 	}
 	// list lists the library's titles (or episodes) with the profile's watch state.
 	list := func(q store.ItemQuery, rowType string) ([]itemDTO, error) {
-		q.LibraryID, q.UserID, q.Access, q.Limit = lib.ID, userID, acc, limit
+		q.LibraryID, q.UserID, q.Access, q.Limit = lib.ID, userID, acc, queryLimit
 		if q.Kind == "" {
 			q.Kind = kind
 		}

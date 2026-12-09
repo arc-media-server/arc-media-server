@@ -20,7 +20,7 @@ func queryParameter(handler, name string) (map[string]any, error) {
 	}
 	switch name {
 	case "limit":
-		bounds := map[string][2]int{"listItems": {100, 500}, "lookupItems": {50, 100}, "recommendedPage": {50, 100}, "recentlyAddedShows": {24, 100}, "statsHistory": {50, 200}, "watchHistory": {50, 200}}
+		bounds := map[string][2]int{"listItems": {100, 500}, "lookupItems": {50, 100}, "recommended": {20, 20}, "recommendedPage": {50, 100}, "recentlyAddedShows": {24, 100}, "statsHistory": {50, 200}, "watchHistory": {50, 200}}
 		b, ok := bounds[handler]
 		if !ok {
 			return nil, fmt.Errorf("document %s limit bounds", handler)
