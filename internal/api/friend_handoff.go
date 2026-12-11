@@ -59,7 +59,7 @@ type friendHandoffDTO struct {
 	ExpiresIn int    `json:"expires_in"`
 }
 
-// issueFriendHandoff: POST /api/auth/friend-handoff prepares an Android handoff for the
+// issueFriendHandoff: POST /api/auth/friend-handoff prepares a mobile app handoff for the
 // current friend’s HTTPS browser session.
 func (s *Server) issueFriendHandoff(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")

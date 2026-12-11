@@ -63,7 +63,7 @@ Use kind=series for shows. The response contains items/total/offset. Keep filter
 paging. Fetch `GET /api/v1/items/<returned-item-id>` for details; resolve a series to a movie or
 specific episode before playback. Empty items:[] is normal for an empty or filtered library.
 
-### Friend invitations and Android handoff
+### Friend invitations and mobile handoff
 
 The owner creates an invitation on their Arc server. The friend opens the server's
 `/invite/<token>` page, chooses a password, and receives the browser session. In API v1,
@@ -79,9 +79,10 @@ After signup, Arc's web app can prepare a handoff for the signed-in friend.
 1. **Prepare.** The same-origin friend browser sends `POST /api/v1/auth/friend-handoff`
    over HTTPS with its session cookie. HTTP 200 returns `code` and `expires_in`. The code
    lasts two minutes. Preparing again replaces the previous one for that browser session.
-2. **Open Android.** On an explicit tap, the web app passes the server's HTTPS origin and
-   code to the installed Arc package through an Android Chrome intent. The browser
-   fallback opens the server’s confirmation page. Keep the code out of logs and saved state.
+2. **Open Arc.** On Android, a direct tap passes the HTTPS origin and code through a
+   package-targeted intent. On iPhone and iPad, the tap opens the installed app using its
+   `arcmediaserver://friend-handoff` link. The friend can still choose Watch Here in the
+   browser. Keep the code out of logs and saved state.
 3. **Claim.** The app sends `POST /api/v1/auth/friend-handoff/claim` with
    `{"code":"…","device":"Example phone"}` directly to that HTTPS origin. HTTP 200
    returns `{"token":"…"}` for the named friend device session. Supply the token as a
