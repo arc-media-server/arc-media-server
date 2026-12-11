@@ -86,8 +86,15 @@ export function AcceptInvite({ token }: { token: string }) {
   );
 }
 
+function inviteAppPlatform(userAgent: string, maxTouchPoints: number): 'android' | 'apple' | null {
+  if (/Android/i.test(userAgent)) return 'android';
+  if (/iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1)) return 'apple';
+  return null;
+}
+
 export function InviteAccepted({ name }: { name: string }) {
   const { t } = useTranslation('auth');
+  const platform = inviteAppPlatform(navigator.userAgent, navigator.maxTouchPoints);
   return (
     <AuthScreen>
       <Card>
@@ -96,13 +103,13 @@ export function InviteAccepted({ name }: { name: string }) {
         <Link to="/" replace className={buttonVariants({ variant: 'primary', size: 'lg', className: 'mt-6 w-full' })}>
           {t('invite.watchHere')}
         </Link>
-        {window.location.protocol === 'https:' && /Android/i.test(navigator.userAgent) && <OpenInArc />}
+        {window.location.protocol === 'https:' && platform && <OpenInArc platform={platform} />}
       </Card>
     </AuthScreen>
   );
 }
 
-function OpenInArc() {
+function OpenInArc({ platform }: { platform: 'android' | 'apple' }) {
   const { t } = useTranslation('auth');
   const fallback = new URLSearchParams(window.location.search).get('app') === 'unavailable';
   const prepare = useQuery({
@@ -133,7 +140,10 @@ function OpenInArc() {
   }
   const origin = window.location.origin;
   const browserFallback = encodeURIComponent(origin + '/?welcome=friend&app=unavailable');
-  const appLink = `intent://friend-handoff?server=${encodeURIComponent(origin)}&code=${encodeURIComponent(prepare.data.code)}#Intent;scheme=arc;package=org.arcmediaserver.android;S.browser_fallback_url=${browserFallback};end`;
+  const parameters = `server=${encodeURIComponent(origin)}&code=${encodeURIComponent(prepare.data.code)}`;
+  const appLink = platform === 'apple'
+    ? `arcmediaserver://friend-handoff?${parameters}`
+    : `intent://friend-handoff?${parameters}#Intent;scheme=arc;package=org.arcmediaserver.android;S.browser_fallback_url=${browserFallback};end`;
   // A direct tap retains the user's browser gesture, including on slow connections.
   return (
     <a href={appLink} referrerPolicy="no-referrer" className={buttonVariants({ size: 'lg', className: 'mt-3 w-full' })}>

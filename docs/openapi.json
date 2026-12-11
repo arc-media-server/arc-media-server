@@ -6576,7 +6576,7 @@
     },
     "/auth/friend-handoff": {
       "post": {
-        "description": "Prepares an Android handoff for the current friend’s HTTPS browser session.\n\nWho may call it: **profile**.",
+        "description": "Prepares a mobile app handoff for the current friend’s HTTPS browser session.\n\nWho may call it: **profile**.",
         "operationId": "issueFriendHandoff",
         "responses": {
           "200": {
@@ -6694,7 +6694,7 @@
             }
           }
         },
-        "summary": "Prepares an Android handoff for the current friend’s HTTPS browser session",
+        "summary": "Prepares a mobile app handoff for the current friend’s HTTPS browser session",
         "tags": [
           "Auth"
         ],
