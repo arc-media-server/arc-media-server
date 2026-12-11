@@ -4292,6 +4292,9 @@
           "library_poster_size": {
             "type": "integer"
           },
+          "play_from_continue": {
+            "type": "boolean"
+          },
           "remote_quality_kbps": {
             "type": "integer"
           },
@@ -4331,6 +4334,7 @@
           "auto_skip",
           "hide_spoilers",
           "home",
+          "play_from_continue",
           "show_missing_episodes",
           "split_up_next",
           "subtitle_language",
@@ -31119,6 +31123,9 @@
                   "library_poster_size": {
                     "type": "integer"
                   },
+                  "play_from_continue": {
+                    "type": "boolean"
+                  },
                   "remote_quality_kbps": {
                     "type": "integer"
                   },
@@ -35874,6 +35881,9 @@
                   },
                   "library_poster_size": {
                     "type": "integer"
+                  },
+                  "play_from_continue": {
+                    "type": "boolean"
                   },
                   "remote_quality_kbps": {
                     "type": "integer"

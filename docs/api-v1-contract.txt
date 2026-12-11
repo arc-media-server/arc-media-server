@@ -3315,6 +3315,7 @@ GET /me/prefs 200 .home_poster_size integer
 GET /me/prefs 200 .library_order array
 GET /me/prefs 200 .library_order[] integer
 GET /me/prefs 200 .library_poster_size integer
+GET /me/prefs 200 .play_from_continue boolean
 GET /me/prefs 200 .remote_quality_kbps integer
 GET /me/prefs 200 .show_home_hero boolean
 GET /me/prefs 200 .show_missing_episodes boolean
@@ -4357,6 +4358,7 @@ GET /profiles/{id}/prefs 200 .home_poster_size integer
 GET /profiles/{id}/prefs 200 .library_order array
 GET /profiles/{id}/prefs 200 .library_order[] integer
 GET /profiles/{id}/prefs 200 .library_poster_size integer
+GET /profiles/{id}/prefs 200 .play_from_continue boolean
 GET /profiles/{id}/prefs 200 .remote_quality_kbps integer
 GET /profiles/{id}/prefs 200 .show_home_hero boolean
 GET /profiles/{id}/prefs 200 .show_missing_episodes boolean
@@ -6347,6 +6349,7 @@ PATCH /me/prefs 200 .home_poster_size integer
 PATCH /me/prefs 200 .library_order array
 PATCH /me/prefs 200 .library_order[] integer
 PATCH /me/prefs 200 .library_poster_size integer
+PATCH /me/prefs 200 .play_from_continue boolean
 PATCH /me/prefs 200 .remote_quality_kbps integer
 PATCH /me/prefs 200 .show_home_hero boolean
 PATCH /me/prefs 200 .show_missing_episodes boolean
@@ -6554,6 +6557,7 @@ PATCH /profiles/{id}/prefs 200 .home_poster_size integer
 PATCH /profiles/{id}/prefs 200 .library_order array
 PATCH /profiles/{id}/prefs 200 .library_order[] integer
 PATCH /profiles/{id}/prefs 200 .library_poster_size integer
+PATCH /profiles/{id}/prefs 200 .play_from_continue boolean
 PATCH /profiles/{id}/prefs 200 .remote_quality_kbps integer
 PATCH /profiles/{id}/prefs 200 .show_home_hero boolean
 PATCH /profiles/{id}/prefs 200 .show_missing_episodes boolean

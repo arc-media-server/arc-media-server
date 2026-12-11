@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useState, type MouseEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, BookmarkCheck, Check, Circle, Loader2, MoreVertical, Pencil, Play, X } from 'lucide-react';
-import { api, type Item } from '@/lib/api';
+import { api, continueHref, type Item } from '@/lib/api';
+import { Link } from 'react-router';
 import { cn } from '@/lib/utils';
 import { useIsAdmin } from '@/lib/auth';
 import { MoreMenuItems, useAnalyzeItem, useItemDialogs } from '@/components/ItemActions';
@@ -247,9 +248,14 @@ function CardMenuBody({ item, open, onBusy, onNote, onRemove, onEditSeason }: {
                   {listed ? t('titles:cardMenu.removeFromWatchlist') : t('titles:rating.addWatchlist')}
                 </DropdownMenuItem>
                 {onRemove && (
-                  <DropdownMenuItem onSelect={() => onRemove(item)}>
-                    <X className="size-4 text-muted" /> {t('titles:cardMenu.removeFromContinueWatching')}
-                  </DropdownMenuItem>
+                  <>
+                    <DropdownMenuItem asChild>
+                      <Link to={continueHref(item)}>{t('titles:cardMenu.openDetails')}</Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => onRemove(item)}>
+                      <X className="size-4 text-muted" /> {t('titles:cardMenu.removeFromContinueWatching')}
+                    </DropdownMenuItem>
+                  </>
                 )}
               </>
             }

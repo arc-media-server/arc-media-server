@@ -893,6 +893,7 @@ export interface Prefs {
   theme_music?: boolean;
   /** List episodes the library doesn't have on every show's page; off unless true. */
   show_missing_episodes?: boolean;
+  play_from_continue?: boolean;
   /** Up Next as its own row; otherwise next episodes are part of Continue Watching, as in Plex. */
   split_up_next: boolean;
   /** Play the next episode after a countdown; absent means on, as in Plex. */
@@ -1473,6 +1474,13 @@ export function backdropUrl(item: Item): string | undefined {
 /** A season's page ("unplaced" for the episodes the show's order doesn't place). */
 export function seasonHref(seriesId: string, season: number | 'unplaced'): string {
   return `/series/${seriesId}/season/${season}`;
+}
+
+export function continueHref(item: Pick<Item, 'id' | 'kind' | 'parent_id' | 'season_number'>): string {
+  if (item.kind === 'episode' && item.parent_id) {
+    return `/series/${item.parent_id}?episode=${encodeURIComponent(item.id)}`;
+  }
+  return itemHref(item);
 }
 
 export function itemHref(item: Pick<Item, 'id' | 'kind' | 'parent_id' | 'season_number'>): string {

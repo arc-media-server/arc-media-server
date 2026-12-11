@@ -43,6 +43,7 @@ export function PosterCard({
   overrides,
   onRemove,
   onSelect,
+  onActivate,
   selected,
   hover,
   posterActions,
@@ -54,6 +55,7 @@ export function PosterCard({
   onRemove?: (item: Item) => void;
   /** When choosing titles: clicking selects instead of opening. */
   onSelect?: (e: MouseEvent) => void;
+  onActivate?: (e: MouseEvent<HTMLAnchorElement>) => void;
   selected?: boolean;
   /** Actions shown on hover (Play, ⋯, and for the server owner select and edit). */
   hover?: CardHover;
@@ -107,7 +109,7 @@ export function PosterCard({
           {card}
         </button>
       ) : (
-        <Link to={overrides?.href ?? itemHref(item)} className="block outline-none" draggable={false}>
+        <Link to={overrides?.href ?? itemHref(item)} className="block outline-none" draggable={false} onClick={onActivate}>
           {card}
         </Link>
       )}
@@ -125,6 +127,7 @@ export function ThumbCard({
   overrides,
   onRemove,
   onSelect,
+  onActivate,
   selected,
   hover,
   arc,
@@ -138,6 +141,7 @@ export function ThumbCard({
   onRemove?: (item: Item) => void;
   /** When choosing titles: clicking selects instead of opening. */
   onSelect?: (e: MouseEvent) => void;
+  onActivate?: (e: MouseEvent<HTMLAnchorElement>) => void;
   selected?: boolean;
   /** Actions shown on hover (Play, ⋯, and for the server owner select and edit). */
   hover?: CardHover;
@@ -190,7 +194,7 @@ export function ThumbCard({
           {card}
         </button>
       ) : (
-        <Link to={overrides?.href ?? itemHref(item)} className="block outline-none" draggable={false}>
+        <Link to={overrides?.href ?? itemHref(item)} className="block outline-none" draggable={false} onClick={onActivate}>
           {card}
         </Link>
       )}
