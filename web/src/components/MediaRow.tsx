@@ -2,7 +2,7 @@ import type { ComponentProps, MouseEvent } from 'react';
 import { continueHref, type Item } from '@/lib/api';
 import { usePrefs } from '@/lib/home';
 import { nowPlayingFor, usePlayer } from './Player';
-import { episodeCaption, ResumeCard } from './EpisodeCard';
+import { episodeCaption, ResumeCard, resumeTimeLeft } from './EpisodeCard';
 import { PosterCard, ThumbCard } from './PosterCard';
 import { RowShell } from './RowShell';
 export { RowShell } from './RowShell';
@@ -69,6 +69,9 @@ export function MediaRow({
               startPlayback(nowPlayingFor(item));
             }
           : undefined;
+        const detail = continueWatching && style !== 'poster'
+          ? [caption?.detail, resumeTimeLeft(item)].filter(Boolean).join(' · ')
+          : caption?.detail;
         return style === 'poster' ? (
           <PosterCard
             key={item.id}
@@ -83,7 +86,7 @@ export function MediaRow({
         ) : play && !continueWatching ? (
           <ResumeCard {...props} hover={hover} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} caption={caption} onRemove={onRemove} />
         ) : (
-          <ThumbCard {...props} hover={hover} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} overrides={{ ...caption, href }} onActivate={onActivate} onRemove={onRemove} />
+          <ThumbCard {...props} hover={hover} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} overrides={{ ...caption, href, detail }} onActivate={onActivate} onRemove={onRemove} />
         );
       })}
     </RowShell>

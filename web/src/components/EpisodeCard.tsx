@@ -42,7 +42,7 @@ export function ResumeCard({ item, className, arc, caption, onRemove, hover, onS
   const art = (hideSpoilers && item.images?.series_backdrop) || (item.images?.primary ?? item.images?.series_backdrop ?? item.images?.backdrop);
   const blur = hideSpoilers && art === item.images?.primary;
   const href = itemHref(item);
-  const left = remaining(item);
+  const left = resumeTimeLeft(item);
   const actions = hover && !onSelect ? hover : undefined;
 
   return (
@@ -85,7 +85,7 @@ export function ResumeCard({ item, className, arc, caption, onRemove, hover, onS
   );
 }
 
-function remaining(item: Item): string {
+export function resumeTimeLeft(item: Item): string {
   const pos = item.user_data?.position_ms ?? 0;
   const dur = (item.runtime_min ?? 0) * 60_000;
   if (!pos || !dur || pos >= dur) return '';
