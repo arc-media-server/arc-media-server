@@ -91,6 +91,7 @@
     "watchTogether": "Watch Together"
   },
   "cardMenu": {
+    "openDetails": "View Details",
     "removeFromContinueWatching": "Remove from Continue Watching",
     "moreTitle": "More for {{title}}",
     "refreshed": "Refreshing metadata. Changes show when it's done.",

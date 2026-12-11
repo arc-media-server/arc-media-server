@@ -1,5 +1,7 @@
-import type { ComponentProps } from 'react';
-import type { Item } from '@/lib/api';
+import type { ComponentProps, MouseEvent } from 'react';
+import { continueHref, type Item } from '@/lib/api';
+import { usePrefs } from '@/lib/home';
+import { nowPlayingFor, usePlayer } from './Player';
 import { episodeCaption, ResumeCard } from './EpisodeCard';
 import { PosterCard, ThumbCard } from './PosterCard';
 import { RowShell } from './RowShell';
@@ -51,12 +53,22 @@ export function MediaRow({
   onRetry?: () => void;
   cardProps?: (item: Item) => Pick<ComponentProps<typeof PosterCard>, 'hover' | 'onSelect' | 'selected'>;
 }) {
+  const playFromContinue = usePrefs().data?.play_from_continue === true;
+  const startPlayback = usePlayer();
   return (
     <RowShell title={title} href={href} empty={items.length === 0} loading={loading} error={error} onRetry={onRetry}>
       {items.map((item) => {
         const caption = showEpisodeTitle && item.kind === 'episode' ? episodeCaption(item) : undefined;
         const props = cardProps?.(item);
         const hover = continueWatching ? { menuAtTop: true } : props?.hover;
+        const href = continueWatching ? continueHref(item) : undefined;
+        const onActivate = continueWatching && playFromContinue && item.stream_url && !item.unavailable
+          ? (event: MouseEvent<HTMLAnchorElement>) => {
+              if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              startPlayback(nowPlayingFor(item));
+            }
+          : undefined;
         return style === 'poster' ? (
           <PosterCard
             key={item.id}
@@ -64,13 +76,14 @@ export function MediaRow({
             hover={hover}
             item={item}
             className={cardClass(style)}
-            overrides={{ ...caption, image: seasonPosters ? item.images?.season_primary : undefined }}
+            onActivate={onActivate}
+            overrides={{ ...caption, href, image: seasonPosters ? item.images?.season_primary : undefined }}
             onRemove={onRemove}
           />
-        ) : play ? (
+        ) : play && !continueWatching ? (
           <ResumeCard {...props} hover={hover} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} caption={caption} onRemove={onRemove} />
         ) : (
-          <ThumbCard {...props} hover={hover} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} overrides={caption} onRemove={onRemove} />
+          <ThumbCard {...props} hover={hover} key={item.id} item={item} className={cardClass(style)} arc={style === 'arc'} overrides={{ ...caption, href }} onActivate={onActivate} onRemove={onRemove} />
         );
       })}
     </RowShell>

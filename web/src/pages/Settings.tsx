@@ -174,6 +174,13 @@ function ProfileSettings() {
           busy={busy}
           onChange={(v) => update.mutate({ show_missing_episodes: v })}
         />
+        <ToggleRow
+          setting="play_from_continue" label={t("profileSettings:settings.playFromContinue")}
+          description={t("profileSettings:settings.playFromContinueDescription")}
+          checked={!!p.play_from_continue}
+          busy={busy}
+          onChange={(v) => update.mutate({ play_from_continue: v })}
+        />
         <AutoSignInRow />
         <Row setting="theme" label={t("profileSettings:settings.appearance")} description={t("profileSettings:settings.automaticFollowsThisDevice")}>
           <select

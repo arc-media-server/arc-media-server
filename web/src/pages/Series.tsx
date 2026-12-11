@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { MediaInfoDialog } from '@/components/SourceFormats';
 import { EpisodeDetailsDialog } from '@/components/EpisodeDetails';
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, BookOpen, Info, Play, Shuffle, SlidersHorizontal } from 'lucide-react';
 import { api, seasonHref, type SeasonEpisode, type SeasonsResponse } from '@/lib/api';
@@ -64,6 +64,7 @@ export function useSeasons(id: string | undefined) {
 export function SeriesPage() {
   const { t } = useTranslation('titles');
   const { id } = useParams();
+  const [params] = useSearchParams();
   const qc = useQueryClient();
   const { orderings, seasons, libraries } = useSeasons(id);
 
@@ -89,7 +90,9 @@ export function SeriesPage() {
   if (!data || !series) return <div className="h-[60vh] animate-pulse bg-surface" />;
 
   const available = data.seasons.reduce((n, s) => n + s.episodes.filter((e) => e.available).length, 0);
-  const upNext = nextToPlay(data.seasons.flatMap((s) => s.episodes));
+  const episodes = data.seasons.flatMap((season) => season.episodes);
+  const selectedEpisode = params.get('episode');
+  const upNext = episodes.find((episode) => episode.id === selectedEpisode && episode.available) ?? nextToPlay(episodes);
   const details = detailParts(series);
   const refreshingSeasons = data.seasons.filter(season => metadata.seasons.has(season.season_number));
   const updatingSeason = refreshingSeasons.length === 1 ? refreshingSeasons[0].name : undefined;

@@ -34,6 +34,8 @@
     "display": "Display",
     "hideSpoilers": "Hide spoilers",
     "blurStillsAndHide": "Blur stills and hide descriptions of episodes you haven't seen.",
+    "playFromContinue": "Play directly from Continue Watching",
+    "playFromContinueDescription": "Start or resume playback when selecting a Continue Watching card.",
     "showMissingEpisodes": "Show missing episodes",
     "pin": "PIN",
     "pinOn": "PIN is on",

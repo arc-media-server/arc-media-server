@@ -52,6 +52,8 @@ type prefs struct {
 	// are, as the apps' Show Missing Episodes setting (off unless turned on). Apps ask for them with
 	// GET /series/{id}/seasons?missing=1.
 	ShowMissingEpisodes bool `json:"show_missing_episodes"`
+	// Play a Continue Watching card directly instead of opening its title page.
+	PlayFromContinue bool `json:"play_from_continue"`
 	// Internet streaming quality, as Plex's: the most a stream away from home may use (kbit/s, one
 	// of the player's quality limits), or 0 for Maximum. Never applies on the home network.
 	RemoteQualityKbps int `json:"remote_quality_kbps,omitempty"`
@@ -359,6 +361,7 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request, userID strin
 		ThemeMusic        *bool          `json:"theme_music"`
 		AutoSkip          *bool          `json:"auto_skip"`
 		ShowMissing       *bool          `json:"show_missing_episodes"`
+		PlayFromContinue  *bool          `json:"play_from_continue"`
 		RemoteQuality     *int           `json:"remote_quality_kbps"`
 		SubtitleMode      *string        `json:"subtitle_mode"`
 		SubtitleStyle     *subtitleStyle `json:"subtitle_style"`
@@ -409,6 +412,9 @@ func (s *Server) patchPrefs(w http.ResponseWriter, r *http.Request, userID strin
 		}
 		if body.ShowMissing != nil {
 			p.ShowMissingEpisodes = *body.ShowMissing
+		}
+		if body.PlayFromContinue != nil {
+			p.PlayFromContinue = *body.PlayFromContinue
 		}
 		if body.RemoteQuality != nil {
 			p.RemoteQualityKbps = *body.RemoteQuality
